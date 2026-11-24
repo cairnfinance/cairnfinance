@@ -8,8 +8,10 @@ export const FACTORY = testnetDeployment.factory;
 export const RPC_URL = testnetDeployment.rpcUrl;
 export const PASSPHRASE = Networks.TESTNET;
 const READ_ACCOUNT = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
-const ASSETS = Object.values(testnetDeployment.assets);
-const CLASSIC_ASSETS = Object.keys(testnetDeployment.assets).map(code => new Asset(code, testnetDeployment.assetIssuer));
+const CLASSIC_ASSETS = Object.entries(testnetDeployment.assets).map(([symbol, { issuer, contract }]) => ({
+  symbol, issuer, contract, asset: new Asset(symbol, issuer),
+}));
+const ASSETS = new Set(CLASSIC_ASSETS.map(({ contract }) => contract));
 const MAX_AMOUNT = (1n << 127n) - 1n;
 const TRANSACTION_LIFETIME = 180;
 const server = new rpc.Server(RPC_URL, { timeout: 15000 });
@@ -39,6 +41,25 @@ export function formatUnits(value, decimals = 7) {
   const amount = signed < 0n ? -signed : signed;
   const fraction = (amount % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
   return (signed < 0n ? '-' : '') + (amount / scale) + (fraction ? '.' + fraction : '');
+}
+
+export function minimumOpeningDeposit({ asset_a: a, asset_b: b }) {
+  const scaleA = scaleFor(a.decimals);
+  const scaleB = scaleFor(b.decimals);
+  const valueA = BigInt(a.price) * scaleB;
+  const valueB = BigInt(b.price) * scaleA;
+  const weightedA = valueA * BigInt(b.weight_bps);
+  const weightedB = valueB * BigInt(a.weight_bps);
+  let divisor = weightedA;
+  let remainder = weightedB;
+  while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
+
+  // The vault requires an exact initial ratio and at least one share base unit.
+  const stepA = weightedB / divisor;
+  const stepB = weightedA / divisor;
+  const pairValue = stepA * valueA + stepB * valueB;
+  const pairs = (scaleA * scaleB - 1n) / pairValue + 1n;
+  return { a: formatUnits(stepA * pairs, a.decimals), b: formatUnits(stepB * pairs, b.decimals) };
 }
 
 function parseMinimum(value, allowZero = false) {
@@ -169,9 +190,9 @@ function assetMetadata(id) {
 }
 
 export async function approvedAssets() {
-  const assets = await Promise.all(ASSETS.map(async id => {
-    const price = await read(FACTORY, 'asset_price', [address(id)]);
-    return price == null ? null : assetMetadata(id);
+  const assets = await Promise.all(CLASSIC_ASSETS.map(async ({ contract, symbol }) => {
+    const price = await read(FACTORY, 'asset_price', [address(contract)]);
+    return price == null ? null : { id: contract, symbol };
   }));
   return assets.filter(Boolean);
 }
@@ -188,8 +209,8 @@ export async function requireFundedWallet(owner) {
 export async function walletBalances(owner) {
   const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
   const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }));
-  const trustlines = CLASSIC_ASSETS.map(asset => ({
-    symbol: asset.getCode(),
+  const trustlines = CLASSIC_ASSETS.map(({ symbol, issuer, asset }) => ({
+    symbol, issuer,
     key: xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset: asset.toTrustLineXdrObject() })),
   }));
   const { entries } = await server.getLedgerEntries(accountKey, ...trustlines.map(({ key }) => key));
@@ -199,9 +220,9 @@ export async function walletBalances(owner) {
 
   return [
     { symbol: 'XLM', balance: account.balance },
-    ...trustlines.map(({ symbol, key }) => {
+    ...trustlines.map(({ symbol, issuer, key }) => {
       const entry = values.get(key.toXdr('base64'));
-      return { symbol, balance: entry?.balance ?? null, missingTrustline: !entry && owner !== testnetDeployment.assetIssuer };
+      return { symbol, balance: entry?.balance ?? null, missingTrustline: !entry && owner !== issuer };
     }),
   ];
 }
@@ -211,16 +232,16 @@ function createParams(action) {
   const symbol = typeof action.symbol === 'string' ? action.symbol.trim().toUpperCase() : '';
   if (!name || new TextEncoder().encode(name).length > 64) throw new Error('Use a basket name of 1–64 bytes.');
   if (!/^[A-Z0-9]{1,12}$/.test(symbol)) throw new Error('Use 1–12 letters or digits for the share symbol.');
-  if (!ASSETS.includes(action.first)) throw new Error('Choose one of the approved test assets.');
+  if (!ASSETS.has(action.first) || !ASSETS.has(action.second)) throw new Error('Choose two approved Testnet assets.');
+  if (action.first === action.second) throw new Error('Choose two different assets.');
   if (!Number.isInteger(action.weightBps) || action.weightBps < 1 || action.weightBps > 9999) {
     throw new Error('Enter a first-asset weight between 0.01% and 99.99%.');
   }
-  const second = ASSETS.find(asset => asset !== action.first);
   return map({
     name: nativeToScVal(name, { type: 'string' }),
     symbol: nativeToScVal(symbol, { type: 'string' }),
     asset_a: address(action.first),
-    asset_b: address(second),
+    asset_b: address(action.second),
     weight_a_bps: u32(action.weightBps),
     weight_b_bps: u32(10_000 - action.weightBps),
   });

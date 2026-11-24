@@ -59,10 +59,11 @@
           </div>
           <p id="wallet-balance-status" class="muted" role="status">Connect a wallet to see your Testnet balances.</p>
           <dl id="wallet-balances" hidden></dl>
-          <div id="wallet-asset-help" class="muted" hidden>
-            <p>Add each missing asset in your Testnet wallet using this issuer address before receiving it.</p>
-            <code id="wallet-asset-issuer"></code>
-          </div>
+          <details id="wallet-asset-help" class="muted" hidden>
+            <summary>Get Testnet tokens</summary>
+            <p>Add a trustline in your Testnet wallet using the asset code and issuer before receiving the token.</p>
+            <ul id="wallet-asset-list"></ul>
+          </details>
         </section>
       </aside>
 
@@ -81,11 +82,17 @@
               <label>First asset
                 <select name="first" required><option value="">Choose an asset</option></select>
               </label>
+              <label>Second asset
+                <select name="second" required><option value="">Choose an asset</option></select>
+              </label>
+            </div>
+            <div class="fields">
               <label>First weight (%)
                 <input name="weight" type="number" min="0.01" max="99.99" step="0.01" required>
               </label>
             </div>
             <p id="second-weight" class="muted" hidden></p>
+            <p class="muted">Target weights use fixed Testnet prices.</p>
             <button type="submit" class="btn primary requires-wallet">Review creation</button>
           </form>
         </section>
@@ -112,6 +119,10 @@
             <div class="actions">
               <form id="deposit-form">
                 <h3>Deposit</h3>
+                <div id="opening-deposit" hidden>
+                  <p id="opening-amounts" class="muted"></p>
+                  <button id="use-opening-deposit" type="button" class="text-btn">Use minimum amounts</button>
+                </div>
                 <label><span id="deposit-a-label">First asset</span><input name="a" inputmode="decimal" autocomplete="off" required></label>
                 <label><span id="deposit-b-label">Second asset</span><input name="b" inputmode="decimal" autocomplete="off" required></label>
                 <button type="submit" class="btn primary requires-wallet">Preview deposit</button>

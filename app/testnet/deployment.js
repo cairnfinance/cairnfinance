@@ -1,12 +1,35 @@
+const cairnIssuer = 'GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF';
+const circleFaucet = Object.freeze({ url: 'https://faucet.circle.com/', label: 'Circle faucet' });
+
 export const testnetDeployment = Object.freeze({
   factory: 'CAXF34REOUZ6JTF7M2XQEVCDO2B4ERRFIHLCTMWU6GXXWFY32LTSZLWP',
   rpcUrl: 'https://soroban-testnet.stellar.org',
   receiptBase: 'https://horizon-testnet.stellar.org/transactions/',
   // IDs 0–2 were created during the factory and browser verification runs.
   firstPublicBasketId: 3,
-  assetIssuer: 'GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF',
   assets: Object.freeze({
-    CAIRNA: 'CBWEBONGNAJCJSA3PVSYLHDJAZ7FVA73DMXQGZ73GSCTKBLXAXDBB4T7',
-    CAIRNB: 'CDAFNWSSPHFC25P3YWC4NN4IS5D5NLZB2NUBTFLVJCTRDTSCNVNDQIHH',
+    USDC: Object.freeze({
+      issuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+      contract: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+      funding: circleFaucet,
+    }),
+    EURC: Object.freeze({
+      issuer: 'GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO',
+      contract: 'CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ',
+      funding: circleFaucet,
+    }),
+    PYUSD: Object.freeze({
+      issuer: 'GBT2KJDKUZYZTQPCSR57VZT5NJHI4H7FOB5LT5FPRWSR7I5B4FS3UU7G',
+      contract: 'CACZL3MGXXP3O6ROMB4Q36ROFULRWD6QARPE3AKWPSWMYZVF2474CBXP',
+      funding: Object.freeze({ url: 'https://faucet.paxos.com/', label: 'Paxos faucet' }),
+    }),
+    CAIRNA: Object.freeze({
+      issuer: cairnIssuer,
+      contract: 'CBWEBONGNAJCJSA3PVSYLHDJAZ7FVA73DMXQGZ73GSCTKBLXAXDBB4T7',
+    }),
+    CAIRNB: Object.freeze({
+      issuer: cairnIssuer,
+      contract: 'CDAFNWSSPHFC25P3YWC4NN4IS5D5NLZB2NUBTFLVJCTRDTSCNVNDQIHH',
+    }),
   }),
 });

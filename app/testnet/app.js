@@ -1,6 +1,6 @@
 import { getNetwork, isConnected, requestAccess, signTransaction } from '@stellar/varial-sdk';
 import {
-  PASSPHRASE, approvedAssets, basketDetails, basketPage, formatUnits, listBaskets, prepareAction,
+  PASSPHRASE, approvedAssets, basketDetails, basketPage, formatUnits, listBaskets, minimumOpeningDeposit, prepareAction,
   quoteAction, read, receiptUrl, requireFundedWallet, signedTransaction, submitTransaction,
   toBaseUnits, transactionHash, validateCreation, waitForTransaction, walletBalances,
 } from './chain.js';
@@ -36,7 +36,7 @@ function cell(tag, value) {
 function renderControls() {
   const { busy, tracking, assets } = state;
   for (const button of document.querySelectorAll('.requires-wallet')) button.disabled = busy || Boolean(tracking);
-  $('#new-basket').disabled = busy || Boolean(tracking) || assets.length !== 2;
+  $('#new-basket').disabled = busy || Boolean(tracking) || assets.length < 2;
   $('#open-wallet').disabled = busy;
   $('#confirm').disabled = busy || Boolean(tracking);
   $('#check-tx').hidden = !tracking;
@@ -81,7 +81,7 @@ async function refreshBalances() {
     }));
     status.hidden = true;
     target.hidden = false;
-    help.hidden = !balances.some(({ missingTrustline }) => missingTrustline);
+    help.hidden = false;
   } catch {
     if (request === state.balanceRequest) status.textContent = 'Could not read balances from Stellar Testnet. Try refreshing.';
   } finally {
@@ -166,6 +166,13 @@ function renderDetails(detail) {
     $('#deposit-' + leg + '-label').textContent = asset.symbol + ' amount';
     return row;
   }));
+  const opening = $('#opening-deposit');
+  opening.hidden = detail.supply !== 0n;
+  if (!opening.hidden) {
+    const amounts = minimumOpeningDeposit(detail.config);
+    $('#opening-amounts').textContent = 'Minimum first deposit is ' + amounts.a + ' ' + detail.assets[0].symbol +
+      ' and ' + amounts.b + ' ' + detail.assets[1].symbol + '.';
+  }
   $('#detail-status').hidden = true;
   $('#basket-content').hidden = false;
 }
@@ -241,17 +248,19 @@ async function refreshRegistry(preferredId = state.selected?.id) {
 async function loadAssets() {
   const request = ++state.assetRequest;
   const status = $('#asset-status');
-  const select = $('#create-form').elements.first;
-  const selected = select.value;
+  const { first, second } = $('#create-form').elements;
   state.assets = [];
   renderControls();
   try {
     const assets = await approvedAssets();
     if (request !== state.assetRequest) return;
     state.assets = assets;
-    select.replaceChildren(new Option('Choose an asset', ''), ...state.assets.map(asset => new Option(asset.symbol, asset.id)));
-    if (state.assets.some(asset => asset.id === selected)) select.value = selected;
-    status.textContent = state.assets.length === 2 ? '' : 'Basket creation requires two approved assets.';
+    for (const select of [first, second]) {
+      const selected = select.value;
+      select.replaceChildren(new Option('Choose an asset', ''), ...assets.map(asset => new Option(asset.symbol, asset.id)));
+      if (assets.some(asset => asset.id === selected)) select.value = selected;
+    }
+    status.textContent = assets.length >= 2 ? '' : 'Basket creation requires at least two approved assets.';
   } catch {
     if (request !== state.assetRequest) return;
     status.textContent = 'Could not verify the approved assets. Use Refresh to try again.';
@@ -265,8 +274,12 @@ function updateWeight() {
   const form = $('#create-form');
   const weight = Number(form.elements.weight.value);
   const status = $('#second-weight');
-  const second = state.assets.find(asset => asset.id !== form.elements.first.value);
-  status.hidden = !form.elements.first.value || !second || !(weight > 0 && weight < 100);
+  const firstId = form.elements.first.value;
+  const secondSelect = form.elements.second;
+  if (firstId && secondSelect.value === firstId) secondSelect.value = '';
+  for (const option of secondSelect.options) option.disabled = Boolean(firstId) && option.value === firstId;
+  const second = state.assets.find(asset => asset.id === secondSelect.value);
+  status.hidden = !firstId || !second || !(weight > 0 && weight < 100);
   if (!status.hidden) {
     status.textContent = second.symbol + ' receives ' + Math.round((100 - weight) * 100) / 100 + '%.';
   }
@@ -281,17 +294,18 @@ function showReview(action, description) {
 
 function reviewCreate(event) {
   event.preventDefault();
-  if (state.busy || state.tracking || state.assets.length !== 2) return;
+  if (state.busy || state.tracking || state.assets.length < 2) return;
   if (!state.wallet) return openWallet();
   const values = new FormData(event.target);
   const action = {
     type: 'create', name: String(values.get('name')).trim(), symbol: String(values.get('symbol')).trim().toUpperCase(),
-    first: values.get('first'), weightBps: Math.round(Number(values.get('weight')) * 100),
+    first: values.get('first'), second: values.get('second'), weightBps: Math.round(Number(values.get('weight')) * 100),
   };
   try {
     validateCreation(action);
     const first = state.assets.find(asset => asset.id === action.first);
-    const second = state.assets.find(asset => asset.id !== action.first);
+    const second = state.assets.find(asset => asset.id === action.second);
+    if (!first || !second) throw new Error('Choose two approved Testnet assets.');
     showReview(action, 'Create ' + action.name + ' (' + action.symbol + ') with ' +
       action.weightBps / 100 + '% ' + first.symbol + ' and ' + (10_000 - action.weightBps) / 100 + '% ' + second.symbol + '.');
   } catch (error) {
@@ -481,6 +495,13 @@ $('#prev-page').addEventListener('click', () => { state.offset -= PAGE_SIZE; ref
 $('#next-page').addEventListener('click', () => { state.offset += PAGE_SIZE; refreshRegistry(null); });
 $('#create-form').addEventListener('input', updateWeight);
 $('#create-form').addEventListener('submit', reviewCreate);
+$('#use-opening-deposit').addEventListener('click', () => {
+  if (state.basket?.supply !== 0n) return;
+  const amounts = minimumOpeningDeposit(state.basket.config);
+  const { a, b } = $('#deposit-form').elements;
+  a.value = amounts.a;
+  b.value = amounts.b;
+});
 $('#deposit-form').addEventListener('submit', event => reviewVault(event, 'deposit'));
 $('#redeem-form').addEventListener('submit', event => reviewVault(event, 'redeem'));
 $('#cancel-review').addEventListener('click', () => $('#review-dialog').close());
@@ -493,7 +514,19 @@ $('#signed-form').addEventListener('submit', receiveSignature);
 $('#check-tx').addEventListener('click', resumeConfirmation);
 
 updateWallet();
-$('#wallet-asset-issuer').textContent = testnetDeployment.assetIssuer;
+$('#wallet-asset-list').replaceChildren(...Object.entries(testnetDeployment.assets).map(([symbol, { issuer, funding }]) => {
+  const asset = document.createElement('li');
+  asset.append(cell('strong', symbol), cell('code', issuer));
+  if (funding) {
+    const link = cell('a', funding.label + ' ↗');
+    link.href = funding.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', 'Get ' + symbol + ' from the ' + funding.label);
+    asset.append(link);
+  }
+  return asset;
+}));
 refreshRegistry();
 loadAssets();
 try {

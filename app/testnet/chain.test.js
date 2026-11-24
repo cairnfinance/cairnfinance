@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Account, Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
-import { PASSPHRASE, basketPage, formatUnits, signedTransaction, toBaseUnits, transactionHash, validateCreation, walletBalances } from './chain.js';
+import {
+  PASSPHRASE, basketPage, formatUnits, minimumOpeningDeposit, signedTransaction, toBaseUnits,
+  transactionHash, validateCreation, walletBalances,
+} from './chain.js';
 import { testnetDeployment } from './deployment.js';
 
 test('token amounts keep all seven decimal places', () => {
@@ -13,41 +16,54 @@ test('token amounts keep all seven decimal places', () => {
   }
 });
 
-test('only approved asset codes and positive complementary weights can be built', () => {
-  const params = { name: 'Test basket', symbol: 'TEST', first: testnetDeployment.assets.CAIRNA, weightBps: 6000 };
+test('basket creation requires two distinct supported contracts and positive complementary weights', () => {
+  const { USDC, EURC, PYUSD } = testnetDeployment.assets;
+  const params = { name: 'Test basket', symbol: 'TEST', first: USDC.contract, second: EURC.contract, weightBps: 6000 };
   assert.doesNotThrow(() => validateCreation(params));
+  assert.doesNotThrow(() => validateCreation({ ...params, second: PYUSD.contract }));
   assert.throws(() => validateCreation({ ...params, first: 'USDC' }));
+  assert.throws(() => validateCreation({ ...params, second: null }));
+  assert.throws(() => validateCreation({ ...params, second: USDC.contract }), /two different assets/);
   assert.throws(() => validateCreation({ ...params, weightBps: 10000 }));
   assert.throws(() => validateCreation({ ...params, name: '🙂'.repeat(17) }));
 });
 
 test('wallet balances keep XLM and distinguish absent trustlines from zero balances', async t => {
   const owner = Keypair.random().publicKey();
+  const catalog = Object.entries(testnetDeployment.assets);
   let hasTrustline = false;
-  t.mock.method(rpc.Server.prototype, 'getLedgerEntries', async (account, assetA, assetB) => {
+  t.mock.method(rpc.Server.prototype, 'getLedgerEntries', async (account, ...keys) => {
     assert.equal(account.type, 'account');
-    for (const [symbol, key] of [['CAIRNA', assetA], ['CAIRNB', assetB]]) {
-      const asset = new Asset(symbol, testnetDeployment.assetIssuer);
+    assert.equal(keys.length, catalog.length);
+    for (const [index, [symbol, { issuer, contract }]] of catalog.entries()) {
+      const key = keys[index];
+      const asset = new Asset(symbol, issuer);
       assert.equal(key.type, 'trustline');
       assert.equal(key.value.asset.toXdr('base64'), asset.toTrustLineXdrObject().toXdr('base64'));
-      assert.equal(asset.contractId(PASSPHRASE), testnetDeployment.assets[symbol]);
+      assert.equal(asset.contractId(PASSPHRASE), contract);
     }
     const accountEntry = { key: account, val: { value: { balance: 1_000_000_001n } } };
-    const trustlineEntry = { key: assetA, val: { value: { balance: 0n } } };
+    const trustlineEntry = { key: keys[0], val: { value: { balance: 0n } } };
     return { entries: hasTrustline ? [trustlineEntry, accountEntry] : [accountEntry] };
   });
 
-  assert.deepEqual(await walletBalances(owner), [
-    { symbol: 'XLM', balance: 1_000_000_001n },
-    { symbol: 'CAIRNA', balance: null, missingTrustline: true },
-    { symbol: 'CAIRNB', balance: null, missingTrustline: true },
-  ]);
+  const missing = catalog.map(([symbol]) => ({ symbol, balance: null, missingTrustline: true }));
+  const native = { symbol: 'XLM', balance: 1_000_000_001n };
+  assert.deepEqual(await walletBalances(owner), [native, ...missing]);
   hasTrustline = true;
   assert.deepEqual(await walletBalances(owner), [
-    { symbol: 'XLM', balance: 1_000_000_001n },
-    { symbol: 'CAIRNA', balance: 0n, missingTrustline: false },
-    { symbol: 'CAIRNB', balance: null, missingTrustline: true },
+    native,
+    { symbol: 'USDC', balance: 0n, missingTrustline: false },
+    ...missing.slice(1),
   ]);
+});
+
+test('the minimum opening deposit uses the exact ratio and issues at least one share base unit', () => {
+  const usdc = { price: 10_000_000n, decimals: 7, weight_bps: 6000 };
+  const eurc = { price: 10_963_000n, decimals: 7, weight_bps: 4000 };
+  assert.deepEqual(minimumOpeningDeposit({ asset_a: usdc, asset_b: eurc }), { a: '0.0032889', b: '0.002' });
+  const lowValue = { price: 1n, decimals: 7, weight_bps: 5000 };
+  assert.deepEqual(minimumOpeningDeposit({ asset_a: lowValue, asset_b: lowValue }), { a: '0.5', b: '0.5' });
 });
 
 test('amounts respect each token’s precision and registry pages start after early fixtures', () => {
