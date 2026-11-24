@@ -2,17 +2,36 @@
 
 **Custom asset baskets on Stellar, in a mobile app.** Anyone can mix tokenized stocks, tokenized funds, dollars and crypto into one basket, set the weights, and invest in it as a single share, with passkey sign-in and sponsored fees.
 
-> Status: pre-build. This folder is the starting point for the private Cairn repository: landing page, product doc and technical spec. The design is ported from ZenoIndex, our EVM index-vault stack (see the parent repository).
+> Status: Local Soroban prototype for two-asset deposits, share issuance, and in-kind redemption.
 
 ## Contents
 
 | Path | What |
 |---|---|
+| `contracts/` | Soroban basket vault, share token, and lifecycle tests |
 | `landing/` | Static landing page (deploys to Vercel as is) |
 | `docs/PRODUCT.md` | Product document: problem, users, flows, scope, asset availability, metrics, risks |
 | `docs/TECH_SPEC.md` | Technical spec: Soroban contracts, API, SDK, mobile, testing, deployment |
 | `docs/LANDING_SPEC.md` | Landing page structure, content rules and design tokens |
 | `vercel.json` | Serves `landing/` with no build step |
+
+## Build and test the Soroban contracts
+
+From the repository root, use Rust with the `wasm32v1-none` target and the Stellar CLI.
+
+```sh
+cargo test --workspace --locked
+stellar contract build --locked
+cargo test --workspace --locked wasm_lifecycle -- --ignored
+```
+
+The vault accepts two distinct, trusted Stellar token contracts that transfer exact amounts without transfer fees or clawbacks. Token amounts use each asset's base units. Fixed test prices and simulated USD NAV use seven decimal places, as do basket shares.
+
+- The first deposit must match the configured target weights by value. It issues shares at a simulated USD 1 per share. Subsequent deposits must match the reserve ratio, allowing less than one base unit of rounding on the second asset. Share issuance rounds down.
+- The share token supports transfers and allowances. Only its paired vault can mint or burn. Redemption burns shares and returns both assets in proportion to total supply. Outputs round down and the final redemption receives all remaining tracked reserves.
+- `preview_deposit` and `preview_redeem` quote the amounts. `deposit` takes a minimum share amount, and `redeem` takes a minimum amount for each asset. Use `nav` and `reserves` to read the vault state. Always deposit through the vault. Direct transfers fall outside its reserve accounting and cannot be redeemed.
+
+To pair the contracts for a standalone deployment, calculate the vault address with `stellar contract id wasm` using a chosen deployer, salt, and network. Deploy the share token with that address as its `vault` constructor argument, then deploy the vault with the same deployer, salt, and network and pass it the resulting share-token address.
 
 ## Create the private repo
 
