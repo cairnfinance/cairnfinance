@@ -29,7 +29,7 @@ createServer(async (request, response) => {
 
   try {
     const path = new URL(request.url, origin).pathname;
-    const file = files.get(path);
+    const file = files.get(path) ?? (/^\/chunks\/[\w-]+\.js$/.test(path) ? [path.slice(1), 'text/javascript; charset=utf-8'] : null);
     if (!file) return reject(response, 404, 'Page not found.');
     const [name, type] = file;
     const data = await readFile(new URL(name, release));

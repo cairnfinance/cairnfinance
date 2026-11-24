@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#161815">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://soroban-testnet.stellar.org; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://soroban-testnet.stellar.org wss://relay.walletconnect.org https://verify.walletconnect.org https://verify.walletconnect.com; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; base-uri 'none'; form-action 'none'">
   <title>Cairn | Stellar Testnet</title>
   <meta name="description" content="Create, fund, and redeem two-asset Cairn baskets on Stellar Testnet.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -186,7 +186,9 @@
   <dialog id="wallet-dialog" aria-labelledby="wallet-heading">
     <div class="section-head"><h2 id="wallet-heading">Connect wallet</h2><button id="close-wallet" class="text-btn">Close</button></div>
     <div class="stack">
-      <button id="connect-varial" class="btn primary">Use Varial / Freighter</button>
+      <button id="connect-mobile" class="btn primary" hidden>Connect with Varial mobile</button>
+      <a id="mobile-pair-link" class="btn primary" hidden>Open Varial to connect</a>
+      <button id="connect-varial" class="btn">Use Varial browser extension</button>
       <details id="external-wallet-options" class="disclosure">
         <summary>Use a public address</summary>
         <p class="muted">View balances with your address and sign transactions separately.</p>
@@ -206,6 +208,14 @@
     <p id="review-summary"></p>
     <p id="review-wallet" class="muted"></p>
     <button id="confirm" class="btn primary">Continue to signing</button>
+  </dialog>
+
+  <dialog id="mobile-sign-dialog" aria-labelledby="mobile-sign-heading">
+    <div class="section-head"><h2 id="mobile-sign-heading">Approve in Varial</h2><button id="cancel-mobile-sign" class="text-btn">Cancel</button></div>
+    <div class="stack">
+      <p id="mobile-sign-message" class="muted" role="status">Sending approval request…</p>
+      <a id="mobile-sign-link" class="btn primary" hidden>Open Varial to approve</a>
+    </div>
   </dialog>
 
   <dialog id="sign-dialog" aria-labelledby="sign-heading">

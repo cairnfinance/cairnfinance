@@ -11,7 +11,13 @@ npm start
 
 Open http://127.0.0.1:3001/testnet/. For static hosting, publish the generated `release/` directory. The Vercel configuration uses the same output. The build contains the HTML, styles, icon, and browser bundle.
 
-Use Varial / Freighter on Stellar Testnet, or enter your funded Testnet public address under **Use an external signer**. With an external signer, copy the unsigned envelope from Cairn, sign it on Testnet, then paste the signed envelope into Cairn to submit it. The app validates that the envelope is the same transaction and contains your wallet’s signature. The browser keeps only a pending transaction hash and expiry in session storage.
+On a phone, set Varial to Stellar Testnet and choose **Connect with Varial mobile**. Approve in Varial and return to the same Cairn tab. For a transaction, Cairn checks the wallet signature and submits to Stellar Testnet after approval. If the browser requires a fresh tap to open Varial, Cairn shows an **Open Varial** link.
+
+The Varial browser extension and **Use a public address** are also available. For the public address option, sign the unsigned transaction in your external signer before submitting it in Cairn.
+
+### WalletConnect configuration
+
+Set the public `WALLETCONNECT_PROJECT_ID` from the Cairn project in the [WalletConnect Dashboard](https://dashboard.walletconnect.com/) before running `npm run build`. Set it in the Vercel production environment and redeploy to enable the mobile button on the public site. The build without a project ID still supports the browser extension and public address options.
 
 Open **Baskets → Create basket** and choose two factory-approved Testnet assets. The default split is 50/50, and Cairn suggests a share symbol from the selected assets. Open a basket to review **Deposit** or **Redeem**. For an empty vault, Cairn shows the minimum first deposit that satisfies the exact allocation.
 

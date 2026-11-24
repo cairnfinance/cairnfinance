@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",
-    "@stellar/varial-sdk": "7.0.0"
+    "@stellar/varial-sdk": "7.0.0",
+    "@walletconnect/sign-client": "2.26.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

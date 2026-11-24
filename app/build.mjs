@@ -1,16 +1,24 @@
 import { build } from 'esbuild';
 import { copyFile, mkdir } from 'node:fs/promises';
 
+const projectId = process.env.WALLETCONNECT_PROJECT_ID?.trim() ?? '';
+if (projectId && !/^[0-9a-f]{32}$/i.test(projectId)) {
+  throw new Error('WALLETCONNECT_PROJECT_ID must be the 32-character WalletConnect Project ID.');
+}
+
 await mkdir('release/testnet', { recursive: true });
 await Promise.all([
   build({
-    entryPoints: ['testnet/app.js'],
+    entryPoints: { testnet: 'testnet/app.js' },
+    define: { 'process.env.WALLETCONNECT_PROJECT_ID': JSON.stringify(projectId) },
     bundle: true,
+    splitting: true,
     platform: 'browser',
     format: 'esm',
     target: 'es2022',
     minify: true,
-    outfile: 'release/testnet.js',
+    outdir: 'release',
+    chunkNames: 'chunks/[name]-[hash]',
   }),
   copyFile('testnet/index.html', 'release/index.html'),
   copyFile('testnet/index.html', 'release/testnet/index.html'),

@@ -5,11 +5,18 @@ import {
   toBaseUnits, transactionHash, validateCreation, waitForTransaction, walletBalances,
 } from './chain.js';
 import { testnetDeployment } from './deployment.js';
+import {
+  connectMobileWallet, createMobileClient, currentMobileWallet, disconnectMobileWallet, mobileWalletEnabled,
+  savedMobileTopic, saveMobileTopic, signWithMobileWallet, varialAppLink,
+} from './mobile-wallet.js';
 
 const $ = selector => document.querySelector(selector);
 const PAGE_SIZE = 10;
 const RECEIPT_KEY = 'cairn-testnet-pending';
 const screens = ['baskets-view', 'wallet-view', 'create-panel', 'basket-panel'];
+let mobileClientRequest;
+let mobilePairing;
+let mobileApproval;
 const state = {
   wallet: null, assets: [], basket: null, selected: null, offset: 0, review: null, signing: null,
   tracking: null, busy: false, detailRequest: 0, registryRequest: 0, balanceRequest: 0, assetRequest: 0,
@@ -134,6 +141,117 @@ function openWallet(resumeAfterConnect = null) {
   state.resumeAfterConnect = resumeAfterConnect;
   setMessage('#wallet-message');
   $('#wallet-dialog').showModal();
+  if (mobileWalletEnabled && matchMedia('(pointer: coarse)').matches) void mobileClient().catch(() => {});
+}
+
+function showVarialLink(selector, url) {
+  const link = $(selector);
+  if (!url) {
+    link.hidden = true;
+    link.removeAttribute('href');
+    return;
+  }
+  link.href = url;
+  link.hidden = false;
+  // A direct tap is also available when the browser expires the original tap during relay setup.
+  if (navigator.userActivation?.isActive) link.click();
+}
+
+function cancelMobilePairing() {
+  mobilePairing?.abort();
+  mobilePairing = null;
+  $('#connect-mobile').disabled = false;
+  showVarialLink('#mobile-pair-link');
+}
+
+function mobileClient() {
+  mobileClientRequest ??= createMobileClient(location.origin).then(client => {
+    const disconnect = ({ topic }) => {
+      const wallet = state.wallet;
+      if (wallet?.kind !== 'mobile' || wallet.topic !== topic) return;
+      mobileApproval?.abort(new Error('Varial disconnected. Connect again to approve this transaction.'));
+      void disconnectWallet();
+    };
+    client.on('session_delete', disconnect);
+    client.on('session_expire', disconnect);
+    client.on('session_update', event => {
+      const wallet = state.wallet;
+      if (wallet?.kind === 'mobile' && wallet.topic === event.topic &&
+        currentMobileWallet(client, event.topic)?.address !== wallet.address) disconnect(event);
+    });
+    client.on('session_event', event => {
+      const { chainId, event: change } = event.params;
+      const wallet = state.wallet;
+      if (wallet?.kind === 'mobile' && wallet.topic === event.topic && chainId === 'stellar:testnet' &&
+        change.name === 'accountsChanged' && Array.isArray(change.data) && !change.data.some(value =>
+          value === wallet.address || value === chainId + ':' + wallet.address
+        )) disconnect(event);
+    });
+    client.on('proposal_expire', () => {});
+    return client;
+  }).catch(error => {
+    mobileClientRequest = undefined;
+    throw error;
+  });
+  return mobileClientRequest;
+}
+
+async function connectVarialMobile() {
+  if (!mobileWalletEnabled || mobilePairing) return;
+  const attempt = new AbortController();
+  mobilePairing = attempt;
+  $('#connect-mobile').disabled = true;
+  setMessage('#wallet-message', 'Preparing your Varial connection…');
+  let client;
+  let wallet;
+  try {
+    client = await mobileClient();
+    attempt.signal.throwIfAborted();
+    wallet = currentMobileWallet(client, savedMobileTopic()) ?? await connectMobileWallet(client, url => {
+      setMessage('#wallet-message', 'Approve the connection in Varial on Stellar Testnet, then return to Cairn.');
+      showVarialLink('#mobile-pair-link', url);
+    }, attempt.signal);
+    await requireFundedWallet(wallet.address);
+    attempt.signal.throwIfAborted();
+    if (!$('#wallet-dialog').open || mobilePairing !== attempt) return;
+    saveMobileTopic(wallet.topic);
+    await chooseWallet(wallet);
+  } catch (error) {
+    if (!attempt.signal.aborted) {
+      const detail = wallet ? error.message : 'Could not connect to Varial. Check that the app is installed and set to Stellar Testnet.';
+      setMessage('#wallet-message', detail);
+    }
+  } finally {
+    if (wallet && state.wallet !== wallet) {
+      if (savedMobileTopic() === wallet.topic) saveMobileTopic(null);
+      void disconnectMobileWallet(client, wallet.topic).catch(() => {});
+    }
+    if (mobilePairing === attempt) cancelMobilePairing();
+  }
+}
+
+async function restoreVarialMobile() {
+  const topic = mobileWalletEnabled && savedMobileTopic();
+  if (!topic) return;
+  try {
+    const wallet = currentMobileWallet(await mobileClient(), topic);
+    if (!wallet) return saveMobileTopic(null);
+    if (state.wallet || $('#wallet-dialog').open) return;
+    state.wallet = wallet;
+    updateWallet();
+    await Promise.all([refreshBalances(), loadDetails()]);
+  } catch {
+    // A temporary relay outage does not invalidate the saved session.
+  }
+}
+
+async function disconnectWallet() {
+  const wallet = state.wallet;
+  if (wallet?.kind === 'mobile') saveMobileTopic(null);
+  await chooseWallet(null);
+  if (wallet?.kind === 'mobile') {
+    await mobileClient().then(client => disconnectMobileWallet(client, wallet.topic)).catch(() => {});
+  }
 }
 
 async function requireVarialTestnet() {
@@ -144,12 +262,14 @@ async function requireVarialTestnet() {
 }
 
 async function connectVarial() {
+  cancelMobilePairing();
   const button = $('#connect-varial');
   button.disabled = true;
   setMessage('#wallet-message', 'Looking for Varial / Freighter…');
   try {
     const available = await isConnected();
     if (!available.isConnected) {
+      if (mobileWalletEnabled) throw new Error('Wallet extension unavailable here. Use Varial mobile on your phone.');
       $('#external-wallet-options').open = true;
       throw new Error('Wallet extension unavailable here. You can use a public address.');
     }
@@ -167,6 +287,7 @@ async function connectVarial() {
 
 async function connectExternal(event) {
   event.preventDefault();
+  cancelMobilePairing();
   const form = event.currentTarget;
   const button = form.querySelector('button');
   const address = form.elements.address.value.trim();
@@ -479,6 +600,32 @@ async function sendSigned(signed, action) {
   await checkTransaction();
 }
 
+async function requestMobileApproval(wallet, unsigned) {
+  const client = await mobileClient();
+  const dialog = $('#mobile-sign-dialog');
+  const attempt = new AbortController();
+  const timeout = setTimeout(() => attempt.abort(new Error('This transaction expired. Review the action again.')),
+    Math.max(0, Number(unsigned.timeBounds.maxTime) * 1000 - Date.now()));
+  mobileApproval = attempt;
+  $('#notice').hidden = true;
+  setMessage('#mobile-sign-message', 'Sending approval request…');
+  dialog.showModal();
+  try {
+    const signed = await signWithMobileWallet(client, wallet, unsigned.toXDR(), () => {
+      setMessage('#mobile-sign-message', 'Approve in Varial, then return to Cairn.');
+      showVarialLink('#mobile-sign-link', varialAppLink);
+    }, attempt.signal);
+    attempt.signal.throwIfAborted();
+    if (!dialog.open || state.wallet !== wallet) throw new Error('Approval cancelled. Review the action to try again.');
+    return signed;
+  } finally {
+    clearTimeout(timeout);
+    mobileApproval = null;
+    showVarialLink('#mobile-sign-link');
+    dialog.close();
+  }
+}
+
 async function confirm() {
   const review = state.review;
   if (state.busy || state.tracking || !review || review.wallet !== state.wallet) return;
@@ -500,11 +647,18 @@ async function confirm() {
       return;
     }
 
-    await requireVarialTestnet();
-    notice('Approve the transaction in your wallet…');
-    const result = await signTransaction(unsigned.toXDR(), { networkPassphrase: PASSPHRASE, address: wallet.address });
-    if (result.error || !result.signedTxXdr) throw new Error(result.error?.message || 'Wallet signing was cancelled.');
-    await sendSigned(signedTransaction(unsigned, result.signedTxXdr, wallet.address), action);
+    let signedXdr;
+    if (wallet.kind === 'mobile') {
+      signedXdr = await requestMobileApproval(wallet, unsigned);
+    } else {
+      await requireVarialTestnet();
+      notice('Approve the transaction in your wallet…');
+      const result = await signTransaction(unsigned.toXDR(), { networkPassphrase: PASSPHRASE, address: wallet.address });
+      if (result.error || !result.signedTxXdr) throw new Error(result.error?.message || 'Wallet signing was cancelled.');
+      signedXdr = result.signedTxXdr;
+    }
+    if (state.wallet !== wallet) throw new Error('The connected wallet changed. Review the transaction again.');
+    await sendSigned(signedTransaction(unsigned, signedXdr, wallet.address), action);
   } catch (error) {
     notice(error.message, state.tracking?.hash, true);
   } finally {
@@ -566,8 +720,11 @@ async function resumeConfirmation() {
 $('#open-wallet').addEventListener('click', () => openWallet());
 $('#wallet-connect').addEventListener('click', () => openWallet());
 $('#close-wallet').addEventListener('click', () => $('#wallet-dialog').close());
-$('#disconnect').addEventListener('click', () => chooseWallet(null));
+$('#wallet-dialog').addEventListener('close', cancelMobilePairing);
+$('#disconnect').addEventListener('click', disconnectWallet);
 $('#copy-address').addEventListener('click', copyWalletAddress);
+$('#connect-mobile').hidden = !mobileWalletEnabled;
+$('#connect-mobile').addEventListener('click', connectVarialMobile);
 $('#connect-varial').addEventListener('click', connectVarial);
 $('#external-wallet-form').addEventListener('submit', connectExternal);
 $('#new-basket').addEventListener('click', () => showScreen('create-panel'));
@@ -603,6 +760,10 @@ $('#use-opening-deposit').addEventListener('click', () => {
 $('#cancel-review').addEventListener('click', () => $('#review-dialog').close());
 $('#review-dialog').addEventListener('close', () => { state.review = null; });
 $('#confirm').addEventListener('click', confirm);
+$('#cancel-mobile-sign').addEventListener('click', () => $('#mobile-sign-dialog').close());
+$('#mobile-sign-dialog').addEventListener('close', () =>
+  mobileApproval?.abort(new Error('Approval cancelled. Review the action to try again.'))
+);
 $('#close-sign').addEventListener('click', () => $('#sign-dialog').close());
 $('#sign-dialog').addEventListener('close', () => { state.signing = null; $('#signed-form').reset(); });
 $('#copy-xdr').addEventListener('click', copyUnsigned);
@@ -610,6 +771,7 @@ $('#signed-form').addEventListener('submit', receiveSignature);
 $('#check-tx').addEventListener('click', resumeConfirmation);
 
 updateWallet();
+void restoreVarialMobile();
 $('#wallet-asset-list').replaceChildren(...Object.entries(testnetDeployment.assets).map(([symbol, { issuer, funding }]) => {
   const asset = document.createElement('li');
   asset.append(cell('strong', symbol));
