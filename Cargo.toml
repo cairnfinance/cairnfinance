@@ -1,5 +1,5 @@
 [workspace]
-members = ["contracts/basket-vault", "contracts/share-token"]
+members = ["contracts/basket-factory", "contracts/basket-vault", "contracts/share-token"]
 resolver = "2"
 
 [workspace.package]

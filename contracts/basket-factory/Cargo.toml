@@ -1,0 +1,16 @@
+[package]
+name = "basket-factory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk.workspace = true
+
+[dev-dependencies]
+basket-vault = { path = "../basket-vault" }
+share-token = { path = "../share-token" }
+soroban-sdk = { workspace = true, features = ["testutils"] }

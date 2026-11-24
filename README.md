@@ -2,13 +2,13 @@
 
 **Custom asset baskets on Stellar, in a mobile app.** Anyone can mix tokenized stocks, tokenized funds, dollars and crypto into one basket, set the weights, and invest in it as a single share, with passkey sign-in and sponsored fees.
 
-> Status: Local Soroban prototype for two-asset deposits, share issuance, and in-kind redemption.
+> Status: Soroban prototype for creating two-asset baskets, depositing, and redeeming in kind.
 
 ## Contents
 
 | Path | What |
 |---|---|
-| `contracts/` | Soroban basket vault, share token, and lifecycle tests |
+| `contracts/` | Soroban basket factory, vault, share token, and lifecycle tests |
 | `landing/` | Static landing page (deploys to Vercel as is) |
 | `docs/PRODUCT.md` | Product document: problem, users, flows, scope, asset availability, metrics, risks |
 | `docs/TECH_SPEC.md` | Technical spec: Soroban contracts, API, SDK, mobile, testing, deployment |
@@ -22,8 +22,16 @@ From the repository root, use Rust with the `wasm32v1-none` target and the Stell
 ```sh
 cargo test --workspace --locked
 stellar contract build --locked
-cargo test --workspace --locked wasm_lifecycle -- --ignored
+cargo test --workspace --locked -- --ignored
 ```
+
+### Create a basket through the factory
+
+Deploy the factory with an admin address and the uploaded vault and share-token Wasm hashes. The admin sets a positive test price for each approved asset using `set_asset_price`. Prices are in simulated USD with seven decimals. Passing `None` removes an asset from the allowlist for future baskets.
+
+A creator signs `create_basket` with two approved asset addresses, two positive weights totaling 10,000 basis points, a name, and a share symbol. The factory deploys and pairs both child contracts in one transaction, records the creator and both addresses, and returns that record. The name and symbol have byte limits of 64 and 12, respectively. Each vault keeps the prices set at creation. Use `basket(id)` for a single record or `baskets(start, limit)` for up to 50 records in creation order.
+
+### Deposit and redeem through a vault
 
 The vault accepts two distinct, trusted Stellar token contracts that transfer exact amounts without transfer fees or clawbacks. Token amounts use each asset's base units. Fixed test prices and simulated USD NAV use seven decimal places, as do basket shares.
 
