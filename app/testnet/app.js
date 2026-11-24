@@ -208,7 +208,7 @@ async function connectVarialMobile() {
     client = await mobileClient();
     attempt.signal.throwIfAborted();
     wallet = currentMobileWallet(client, savedMobileTopic()) ?? await connectMobileWallet(client, url => {
-      setMessage('#wallet-message', 'Approve the connection in Varial on Stellar Testnet, then return to Cairn.');
+      setMessage('#wallet-message', 'In Varial on Stellar Testnet, tap Connect, then return to Cairn.');
       showVarialLink('#mobile-pair-link', url);
     }, attempt.signal);
     await requireFundedWallet(wallet.address);

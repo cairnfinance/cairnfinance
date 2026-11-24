@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { Keypair } from '@stellar/stellar-sdk';
 import {
-  approvedMobileWallet, connectMobileWallet, signWithMobileWallet, varialPairingLink,
+  approvedMobileWallet, connectMobileWallet, signWithMobileWallet, varialAppLink, varialPairingLink,
 } from './mobile-wallet.js';
 
 const address = Keypair.random().publicKey();
@@ -15,9 +15,10 @@ const stellar = { accounts: [chain + ':' + address], methods: [method] };
 const session = { topic: 'b'.repeat(64), expiry: Math.floor(Date.now() / 1000) + 3600, namespaces: { stellar } };
 
 test('Varial pairing carries the full WalletConnect URI in its registered app link', () => {
+  assert.equal(varialAppLink, 'freighterwallet://wc-redirect');
   const url = new URL(varialPairingLink(pairingUri));
   assert.equal(url.protocol, 'freighterwallet:');
-  assert.equal(url.hostname, 'wc');
+  assert.equal(url.hostname, 'wc-redirect');
   assert.equal(url.searchParams.get('uri'), pairingUri);
   assert.throws(() => varialPairingLink('https://example.com'));
 });

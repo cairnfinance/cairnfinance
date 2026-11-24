@@ -9,7 +9,8 @@ const requiredNamespaces = {
 };
 const topicKey = 'cairn-varial-mobile-topic';
 export const mobileWalletEnabled = Boolean(projectId);
-export const varialAppLink = 'freighterwallet://';
+// Varial's registered WalletConnect route retains its original Freighter scheme.
+export const varialAppLink = 'freighterwallet://wc-redirect';
 
 export async function createMobileClient(origin) {
   if (!mobileWalletEnabled) throw new Error('Varial mobile is awaiting WalletConnect setup.');
@@ -32,7 +33,7 @@ export function varialPairingLink(uri) {
   if (typeof uri !== 'string' || !pairingUriPattern.test(uri)) {
     throw new Error('WalletConnect did not return a valid pairing link.');
   }
-  return varialAppLink + 'wc?uri=' + encodeURIComponent(uri);
+  return varialAppLink + '?uri=' + encodeURIComponent(uri);
 }
 
 export function approvedMobileWallet(session) {
