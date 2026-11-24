@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Account, Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
+import { Account, Address, Asset, Contract, Keypair, Operation, TransactionBuilder, rpc, xdr } from '@stellar/stellar-sdk';
 import {
-  PASSPHRASE, basketPage, formatUnits, minimumOpeningDeposit, requireXlmDepositBudget, signedTransaction, toBaseUnits,
+  PASSPHRASE, authorizeSmartAction, basketPage, formatUnits, minimumOpeningDeposit, requireXlmDepositBudget, signedTransaction, toBaseUnits,
   transactionHash, validateCreation, walletBalances,
 } from './chain.js';
 import { testnetDeployment } from './deployment.js';
@@ -118,4 +118,41 @@ test('a signed XDR must have the same transaction and the connected wallet signa
   const wrong = build('exact');
   wrong.sign(other);
   assert.throws(() => signedTransaction(original, wrong.toXDR(), owner.publicKey()), /missing the connected wallet/);
+});
+
+test('passkey authorization accepts Testnet address V2 credentials only for the connected wallet', async t => {
+  const feePayer = Keypair.random();
+  const { factory: owner, assets: { XLM } } = testnetDeployment;
+  const call = new Contract(owner).call('basket_count').body.value.hostFunction;
+  const entry = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(new xdr.SorobanAddressCredentials({
+      address: new Address(owner).toScAddress(),
+      nonce: 1n,
+      signatureExpirationLedger: 0,
+      signature: xdr.ScVal.scvVoid(),
+    })),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call.value),
+      subInvocations: [],
+    }),
+  });
+  const unsigned = new TransactionBuilder(new Account(feePayer.publicKey(), '1'), {
+    fee: '1000', networkPassphrase: PASSPHRASE,
+  }).addOperation(Operation.invokeHostFunction({ func: call, auth: [entry] })).setTimeout(180).build();
+  t.mock.method(rpc.Server.prototype, 'getLatestLedger', async () => ({ sequence: 100 }));
+  t.mock.method(rpc.Server.prototype, 'simulateTransaction', async (transaction, _resources, mode) => {
+    assert.equal(mode, 'enforce');
+    assert.equal(transaction.operations[0].auth[0].toXdr('base64'), entry.toXdr('base64'));
+    return { error: 'test simulation' };
+  });
+  const sign = t.mock.fn(async (encoded, expiration) => {
+    assert.equal(encoded, entry.toXdr('base64'));
+    assert.equal(expiration, 136);
+    return encoded;
+  });
+
+  await assert.rejects(authorizeSmartAction(unsigned, XLM.contract, feePayer, sign), /expected passkey authorization/);
+  assert.equal(sign.mock.callCount(), 0);
+  await assert.rejects(authorizeSmartAction(unsigned, owner, feePayer, sign), /test simulation/);
+  assert.equal(sign.mock.callCount(), 1);
 });

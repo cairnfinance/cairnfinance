@@ -11,6 +11,7 @@ await Promise.all([
   build({
     entryPoints: { testnet: 'testnet/app.js' },
     define: { 'process.env.WALLETCONNECT_PROJECT_ID': JSON.stringify(projectId) },
+    inject: ['testnet/browser-buffer.js'],
     bundle: true,
     splitting: true,
     platform: 'browser',

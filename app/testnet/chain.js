@@ -1,5 +1,5 @@
 import {
-  Account, Address, Asset, Contract, Keypair, Networks, StrKey, TransactionBuilder,
+  Account, Address, Asset, Contract, Keypair, Networks, Operation, StrKey, TransactionBuilder,
   nativeToScVal, rpc, scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 import { testnetDeployment } from './deployment.js';
@@ -162,16 +162,17 @@ export async function getBasket(id) {
 }
 
 export async function basketDetails(basket, owner) {
-  const [name, symbol, config, reserves, supply, shares] = await Promise.all([
+  const [name, symbol, config, reserves, supply, shares, nav] = await Promise.all([
     read(basket.share_token, 'name'),
     read(basket.share_token, 'symbol'),
     read(basket.vault, 'config'),
     read(basket.vault, 'reserves'),
     read(basket.share_token, 'total_supply'),
     owner ? read(basket.share_token, 'balance', [address(owner)]) : null,
+    read(basket.vault, 'nav').catch(() => null),
   ]);
   const assets = await Promise.all([assetMetadata(config.asset_a.token), assetMetadata(config.asset_b.token)]);
-  return { ...basket, name, symbol, config, assets, reserves, supply, shares };
+  return { ...basket, name, symbol, config, assets, reserves, supply, shares, nav };
 }
 
 function assetMetadata(id) {
@@ -209,6 +210,11 @@ export async function requireFundedWallet(owner) {
 }
 
 export async function walletBalances(owner) {
+  if (StrKey.isValidContract(owner)) {
+    return Promise.all(ASSET_CATALOG.map(async ([symbol, { contract }]) => ({
+      symbol, balance: await read(contract, 'balance', [address(owner)]),
+    })));
+  }
   const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
   const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }));
   const trustlines = ISSUED_ASSETS.map(({ symbol, issuer, asset }) => ({
@@ -286,8 +292,11 @@ export function requireXlmDepositBudget(account, baseReserve, amount, fee) {
   }
 }
 
-export async function prepareAction(action, owner) {
-  if (!action || !StrKey.isValidEd25519PublicKey(owner)) throw new Error('Connect a Stellar test wallet first.');
+export async function prepareAction(action, owner, feePayer = owner) {
+  if (!action || !StrKey.isValidEd25519PublicKey(feePayer) ||
+      (!StrKey.isValidContract(owner) && owner !== feePayer)) {
+    throw new Error('Connect a Stellar test wallet first.');
+  }
   const signer = address(owner);
   let contract = FACTORY;
   let method = 'create_basket';
@@ -317,10 +326,10 @@ export async function prepareAction(action, owner) {
       throw new Error('Unknown Cairn transaction.');
   }
 
-  const [account, ledger] = xlmAmount > 0n
+  const [account, ledger] = xlmAmount > 0n && feePayer === owner
     ? await Promise.all([server.getAccountEntry(owner), server.getLatestLedger()])
     : [null, null];
-  const source = account ? new Account(owner, account.seqNum.toString()) : await server.getAccount(owner);
+  const source = account ? new Account(owner, account.seqNum.toString()) : await server.getAccount(feePayer);
   const tx = transaction(source, contract, method, parameters);
   if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, tx.fee);
   const simulation = await server.simulateTransaction(tx);
@@ -328,6 +337,48 @@ export async function prepareAction(action, owner) {
   const unsigned = rpc.assembleTransaction(tx, simulation).build();
   if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, unsigned.fee);
   return unsigned;
+}
+
+export async function prepareWalletDeployment(feeKey, artifacts) {
+  const func = xdr.HostFunction.fromXdr(artifacts.func, 'base64');
+  const auth = artifacts.auth.map(entry => xdr.SorobanAuthorizationEntry.fromXdr(entry, 'base64'));
+  const source = await server.getAccount(feeKey.publicKey());
+  const raw = new TransactionBuilder(source, { fee: '1000', networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.invokeHostFunction({ func, auth }))
+    .setTimeout(TRANSACTION_LIFETIME).build();
+  const simulation = await server.simulateTransaction(raw, undefined, 'enforce');
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError('deploy_wallet', simulation.error);
+  const signed = rpc.assembleTransaction(raw, simulation).build();
+  signed.sign(feeKey);
+  return signed;
+}
+
+export async function authorizeSmartAction(unsigned, owner, feeKey, signEntry) {
+  const operation = unsigned.operations[0];
+  const auth = operation?.auth ?? [];
+  const entry = auth[0];
+  const credentialType = entry?.credentials.type;
+  if (unsigned.source !== feeKey.publicKey() || unsigned.operations.length !== 1 ||
+      operation?.type !== 'invokeHostFunction' || auth.length !== 1 ||
+      !['sorobanCredentialsAddress', 'sorobanCredentialsAddressV2'].includes(credentialType) ||
+      Address.fromScAddress(entry.credentials.value.address).toString() !== owner) {
+    throw new Error('The transaction did not request the expected passkey authorization.');
+  }
+  const { sequence } = await server.getLatestLedger();
+  const authorized = xdr.SorobanAuthorizationEntry.fromXdr(await signEntry(entry.toXdr('base64'), sequence + 36), 'base64');
+  const source = new Account(unsigned.source, (BigInt(unsigned.sequence) - 1n).toString());
+  const raw = new TransactionBuilder(source, { fee: '1000', networkPassphrase: PASSPHRASE })
+    .setTimebounds(Number(unsigned.timeBounds.minTime), Number(unsigned.timeBounds.maxTime))
+    .addOperation(Operation.invokeHostFunction({ func: operation.func, auth: [authorized] })).build();
+  const simulation = await server.simulateTransaction(raw, undefined, 'enforce');
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError('authorize', simulation.error);
+  const signed = rpc.assembleTransaction(raw, simulation).build();
+  signed.sign(feeKey);
+  return signed;
+}
+
+export function basketShares(basket, owner) {
+  return read(basket.share_token, 'balance', [address(owner)]);
 }
 
 export function transactionHash(transaction) {
@@ -371,7 +422,7 @@ export async function waitForTransaction(hash, expiresAt) {
     const result = await server.getTransaction(hash).catch(() => null);
     if (!result) return { status: 'pending' };
     if (result.status === 'SUCCESS') {
-      return { status: 'confirmed', value: result.returnValue ? scValToNative(result.returnValue) : null };
+      return { status: 'confirmed', ledger: result.ledger, value: result.returnValue ? scValToNative(result.returnValue) : null };
     }
     if (result.status === 'FAILED') return { status: 'failed' };
     if (result.status === 'NOT_FOUND' && Number(result.latestLedgerCloseTime) > expiresAt) {
