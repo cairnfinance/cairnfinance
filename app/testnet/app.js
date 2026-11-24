@@ -9,18 +9,41 @@ import { testnetDeployment } from './deployment.js';
 const $ = selector => document.querySelector(selector);
 const PAGE_SIZE = 10;
 const RECEIPT_KEY = 'cairn-testnet-pending';
+const screens = ['baskets-view', 'wallet-view', 'create-panel', 'basket-panel'];
 const state = {
   wallet: null, assets: [], basket: null, selected: null, offset: 0, review: null, signing: null,
   tracking: null, busy: false, detailRequest: 0, registryRequest: 0, balanceRequest: 0, assetRequest: 0,
+  screen: 'baskets-view', resumeAfterConnect: null,
 };
 
+function showScreen(screen) {
+  if (state.screen === screen) return;
+  state.screen = screen;
+  for (const id of screens) $('#' + id).hidden = id !== screen;
+  const wallet = screen === 'wallet-view';
+  for (const [tab, active] of [['#wallet-tab', wallet], ['#baskets-tab', !wallet]]) {
+    if (active) $(tab).setAttribute('aria-current', 'page');
+    else $(tab).removeAttribute('aria-current');
+  }
+  window.scrollTo(0, 0);
+  $('#' + screen + ' h1').focus({ preventScroll: true });
+}
+
+function setMessage(selector, message = '') {
+  const target = $(selector);
+  target.textContent = message;
+  target.hidden = !message;
+}
+
 function notice(message, hash = '', problem = false) {
+  const box = $('#notice');
   $('#notice-text').textContent = message;
-  $('#notice').hidden = false;
-  $('#notice').dataset.kind = problem ? 'error' : 'status';
+  box.hidden = false;
+  box.dataset.kind = problem ? 'error' : 'status';
   const link = $('#receipt-link');
   link.hidden = !hash;
   if (hash) link.href = receiptUrl(hash);
+  if (problem) box.focus();
 }
 
 function shortAddress(value) {
@@ -51,10 +74,13 @@ function setBusy(busy) {
 function updateWallet() {
   const wallet = state.wallet;
   $('#open-wallet').textContent = wallet ? shortAddress(wallet.address) : 'Connect wallet';
+  $('#open-wallet').setAttribute('aria-label', wallet ? 'Open connected wallet' : 'Connect wallet');
   $('#connected-wallet').hidden = !wallet;
-  $('#wallet-options').hidden = Boolean(wallet);
+  $('#wallet-connect-card').hidden = Boolean(wallet);
+  $('#holdings').hidden = !wallet;
   $('#connected-name').textContent = wallet?.label ?? '';
   $('#connected-address').textContent = wallet?.address ?? '';
+  setMessage('#copy-address-message');
 }
 
 async function refreshBalances() {
@@ -62,14 +88,12 @@ async function refreshBalances() {
   const wallet = state.wallet;
   const status = $('#wallet-balance-status');
   const target = $('#wallet-balances');
-  const help = $('#wallet-asset-help');
   const refresh = $('#refresh-balances');
   refresh.disabled = true;
   target.hidden = true;
-  help.hidden = true;
   status.hidden = false;
-  status.textContent = wallet ? 'Reading wallet balances…' : 'Connect a wallet to see your Testnet balances.';
   if (!wallet) return;
+  status.textContent = 'Loading balances…';
   try {
     const balances = await walletBalances(wallet.address);
     if (request !== state.balanceRequest) return;
@@ -81,7 +105,6 @@ async function refreshBalances() {
     }));
     status.hidden = true;
     target.hidden = false;
-    help.hidden = false;
   } catch {
     if (request === state.balanceRequest) status.textContent = 'Could not read balances from Stellar Testnet. Try refreshing.';
   } finally {
@@ -90,16 +113,26 @@ async function refreshBalances() {
 }
 
 async function chooseWallet(wallet) {
+  const resume = wallet && state.resumeAfterConnect;
+  state.resumeAfterConnect = null;
   state.wallet = wallet;
   updateWallet();
   $('#wallet-dialog').close();
-  if (!state.tracking) notice(wallet ? 'Wallet connected to Stellar Testnet.' : 'Wallet disconnected.');
-  await Promise.all([refreshBalances(), loadDetails()]);
+  if (!resume) {
+    showScreen('wallet-view');
+    if (wallet) $('#holdings-heading').focus({ preventScroll: true });
+  }
+  if (!wallet) $('#wallet-connect').focus();
+  const balances = refreshBalances();
+  await loadDetails();
+  if (resume && state.wallet === wallet) resume();
+  await balances;
 }
 
-function openWallet() {
-  $('#wallet-message').textContent = '';
-  updateWallet();
+function openWallet(resumeAfterConnect = null) {
+  if (state.wallet) return showScreen('wallet-view');
+  state.resumeAfterConnect = resumeAfterConnect;
+  setMessage('#wallet-message');
   $('#wallet-dialog').showModal();
 }
 
@@ -111,14 +144,14 @@ async function requireVarialTestnet() {
 }
 
 async function connectVarial() {
-  const status = $('#wallet-message');
   const button = $('#connect-varial');
   button.disabled = true;
-  status.textContent = 'Looking for Varial / Freighter…';
+  setMessage('#wallet-message', 'Looking for Varial / Freighter…');
   try {
     const available = await isConnected();
     if (!available.isConnected) {
-      throw new Error('Open Cairn in your wallet-enabled browser, or use an external signer below.');
+      $('#external-wallet-options').open = true;
+      throw new Error('Wallet extension unavailable here. You can use a public address.');
     }
     const access = await requestAccess();
     if (access.error || !access.address) throw new Error(access.error?.message || 'Wallet access was declined.');
@@ -126,7 +159,7 @@ async function connectVarial() {
     await requireFundedWallet(access.address);
     if ($('#wallet-dialog').open) await chooseWallet({ kind: 'varial', label: 'Varial / Freighter', address: access.address });
   } catch (error) {
-    status.textContent = error.message;
+    setMessage('#wallet-message', error.message);
   } finally {
     button.disabled = false;
   }
@@ -137,14 +170,13 @@ async function connectExternal(event) {
   const form = event.currentTarget;
   const button = form.querySelector('button');
   const address = form.elements.address.value.trim();
-  const status = $('#wallet-message');
   button.disabled = true;
-  status.textContent = 'Checking the account on Testnet…';
+  setMessage('#wallet-message', 'Checking the account on Testnet…');
   try {
     await requireFundedWallet(address);
     if ($('#wallet-dialog').open) await chooseWallet({ kind: 'external', label: 'External signer', address });
   } catch (error) {
-    status.textContent = error.message;
+    setMessage('#wallet-message', error.message);
   } finally {
     button.disabled = false;
   }
@@ -152,17 +184,19 @@ async function connectExternal(event) {
 
 function renderDetails(detail) {
   $('#basket-title').textContent = detail.name;
-  $('#basket-id').textContent = 'Basket #' + detail.id + ' · Vault ' + shortAddress(detail.vault);
-  $('#basket-id').hidden = false;
+  $('#basket-id').textContent = '#' + detail.id;
+  $('#basket-creator').textContent = detail.creator;
+  $('#basket-vault').textContent = detail.vault;
   $('#share-symbol').textContent = detail.symbol;
-  $('#share-symbol').hidden = false;
   $('#supply').textContent = formatUnits(detail.supply);
   $('#shares').textContent = formatUnits(detail.shares);
+  $('#basket-split').value = detail.config.asset_a.weight_bps;
   $('#assets').replaceChildren(...detail.assets.map((asset, index) => {
     const leg = index === 0 ? 'a' : 'b';
-    const row = document.createElement('tr');
-    row.append(cell('td', asset.symbol), cell('td', detail.config['asset_' + leg].weight_bps / 100 + '%'),
-      cell('td', formatUnits(detail.reserves[leg], asset.decimals)));
+    const row = document.createElement('li');
+    const holding = document.createElement('div');
+    holding.append(cell('strong', asset.symbol), cell('small', formatUnits(detail.reserves[leg], asset.decimals) + ' in vault'));
+    row.append(holding, cell('span', detail.config['asset_' + leg].weight_bps / 100 + '%'));
     $('#deposit-' + leg + '-label').textContent = asset.symbol + ' amount';
     return row;
   }));
@@ -183,43 +217,47 @@ async function loadDetails() {
   const record = state.selected;
   state.basket = null;
   $('#basket-content').hidden = true;
-  $('#detail-status').hidden = false;
-  if (!record) {
-    $('#basket-title').textContent = 'Choose a basket';
-    $('#basket-id').hidden = true;
-    $('#share-symbol').hidden = true;
-    $('#detail-status').textContent = 'Create or select a basket to view its vault.';
-    return;
-  }
-  $('#detail-status').textContent = 'Reading basket #' + record.id + ' from Testnet…';
+  if (!record) return;
+  setMessage('#detail-status', 'Loading basket…');
   try {
     const detail = await basketDetails(record, state.wallet?.address);
     if (request !== state.detailRequest) return;
     state.basket = detail;
     renderDetails(detail);
   } catch (error) {
-    if (request === state.detailRequest) $('#detail-status').textContent = 'Could not load the basket. ' + error.message;
+    if (request === state.detailRequest) setMessage('#detail-status', 'Could not load the basket. ' + error.message);
   }
 }
 
-function selectBasket(record) {
-  if (state.selected?.id !== record?.id) {
-    $('#deposit-form').reset();
-    $('#redeem-form').reset();
+function showVaultForm(action) {
+  for (const type of ['deposit', 'redeem']) {
+    const active = type === action;
+    $('#' + type + '-form').hidden = !active;
+    $('#open-' + type).setAttribute('aria-expanded', String(active));
+  }
+  if (action) $('#' + action + '-heading').focus();
+}
+
+function openBasket(record) {
+  if (state.selected?.id !== record.id) {
+    $('#basket-title').textContent = 'Basket #' + record.id;
+    for (const type of ['deposit', 'redeem']) {
+      $('#' + type + '-form').reset();
+      setMessage('#' + type + '-message');
+    }
+    showVaultForm(null);
   }
   state.selected = record;
-  for (const row of document.querySelectorAll('.basket-row')) {
-    row.setAttribute('aria-current', String(Number(row.dataset.id) === record?.id));
-  }
+  showScreen('basket-panel');
   return loadDetails();
 }
 
-async function refreshRegistry(preferredId = state.selected?.id) {
+async function refreshRegistry(preferredId) {
   const request = ++state.registryRequest;
   const info = $('#registry-status');
   if (preferredId != null) state.offset = basketPage(preferredId, PAGE_SIZE);
   info.hidden = false;
-  info.textContent = 'Reading the Testnet registry…';
+  info.textContent = 'Loading baskets…';
   try {
     const { count, baskets } = await listBaskets(state.offset, PAGE_SIZE);
     if (request !== state.registryRequest) return;
@@ -227,22 +265,22 @@ async function refreshRegistry(preferredId = state.selected?.id) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'basket-row';
-      button.dataset.id = basket.id;
       const label = cell('strong', 'Basket #' + basket.id);
-      button.append(label, cell('small', 'Creator ' + shortAddress(basket.creator)));
+      button.append(label);
       read(basket.share_token, 'name').then(name => { label.textContent = name; }).catch(() => {});
-      button.addEventListener('click', () => selectBasket(basket));
+      button.addEventListener('click', () => openBasket(basket));
       return button;
     }));
     info.hidden = Boolean(baskets.length);
-    info.textContent = count ? 'No baskets on this page.' : 'No baskets yet. Create one to get started.';
+    info.textContent = count ? 'No baskets on this page.' : 'No baskets yet. Create the first one.';
     $('#pagination').hidden = count <= PAGE_SIZE;
     $('#prev-page').disabled = state.offset === 0;
     $('#next-page').disabled = state.offset + PAGE_SIZE >= count;
     $('#page-label').textContent = (state.offset + 1) + '–' + Math.min(state.offset + PAGE_SIZE, count) + ' of ' + count;
-    await selectBasket(baskets.find(basket => basket.id === preferredId) ?? baskets[0] ?? null);
+    const created = baskets.find(basket => basket.id === preferredId);
+    if (created && state.screen !== 'wallet-view') await openBasket(created);
   } catch (error) {
-    if (request === state.registryRequest) info.textContent = 'Could not load the registry. ' + error.message;
+    if (request === state.registryRequest) info.textContent = 'Could not load baskets. Try refreshing.';
   }
 }
 
@@ -258,7 +296,7 @@ async function loadAssets() {
     state.assets = assets;
     for (const select of [first, second]) {
       const selected = select.value;
-      select.replaceChildren(new Option('Choose an asset', ''), ...assets.map(asset => new Option(asset.symbol, asset.id)));
+      select.replaceChildren(new Option('Select', ''), ...assets.map(asset => new Option(asset.symbol, asset.id)));
       if (assets.some(asset => asset.id === selected)) select.value = selected;
     }
     status.textContent = assets.length >= 2 ? '' : 'Basket creation requires at least two approved assets.';
@@ -267,23 +305,45 @@ async function loadAssets() {
     status.textContent = 'Could not verify the approved assets. Use Refresh to try again.';
   }
   status.hidden = !status.textContent;
-  updateWeight();
+  updateAllocation();
   renderControls();
 }
 
-function updateWeight() {
-  const form = $('#create-form');
-  const weight = Number(form.elements.weight.value);
-  const status = $('#second-weight');
-  const firstId = form.elements.first.value;
-  const secondSelect = form.elements.second;
+function updateAllocation() {
+  const { first: firstSelect, second: secondSelect, weight, symbol } = $('#create-form').elements;
+  const firstId = firstSelect.value;
   if (firstId && secondSelect.value === firstId) secondSelect.value = '';
   for (const option of secondSelect.options) option.disabled = Boolean(firstId) && option.value === firstId;
+  const first = state.assets.find(asset => asset.id === firstId);
   const second = state.assets.find(asset => asset.id === secondSelect.value);
-  status.hidden = !firstId || !second || !(weight > 0 && weight < 100);
-  if (!status.hidden) {
-    status.textContent = second.symbol + ' receives ' + Math.round((100 - weight) * 100) / 100 + '%.';
+  const bps = Math.round(Number(weight.value) * 100);
+  const validWeight = bps > 0 && bps < 10000;
+  const split = $('#create-split');
+  split.hidden = !validWeight;
+  if (validWeight) split.value = bps;
+  $('#first-weight').textContent = (first?.symbol ?? 'First asset') + (validWeight ? ' ' + bps / 100 + '%' : '');
+  $('#second-weight').textContent = (second?.symbol ?? 'Second asset') + (validWeight ? ' ' + (10000 - bps) / 100 + '%' : '');
+  symbol.placeholder = first && second ? (first.symbol + second.symbol).slice(0, 12) : '';
+  $('#suggested-symbol').textContent = symbol.value.trim().toUpperCase() || symbol.placeholder;
+}
+
+function setSplit(value) {
+  const custom = value === 'custom';
+  const control = $('#create-form').elements.weight;
+  $('#custom-weight').hidden = !custom;
+  if (!custom) control.value = value;
+  for (const button of document.querySelectorAll('[data-weight]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.weight === value));
   }
+  updateAllocation();
+  if (custom) control.focus();
+}
+
+function resetCreateForm() {
+  $('#create-form').reset();
+  $('#create-form details').open = false;
+  setMessage('#create-message');
+  setSplit('50');
 }
 
 function showReview(action, description) {
@@ -296,12 +356,17 @@ function showReview(action, description) {
 function reviewCreate(event) {
   event.preventDefault();
   if (state.busy || state.tracking || state.assets.length < 2) return;
-  if (!state.wallet) return openWallet();
-  const values = new FormData(event.target);
+  const form = event.currentTarget;
+  if (!state.wallet) return openWallet(() => {
+    if (state.screen === 'create-panel') form.requestSubmit();
+  });
+  const values = new FormData(form);
   const action = {
-    type: 'create', name: String(values.get('name')).trim(), symbol: String(values.get('symbol')).trim().toUpperCase(),
+    type: 'create', name: String(values.get('name')).trim(),
+    symbol: String(values.get('symbol')).trim().toUpperCase() || form.elements.symbol.placeholder,
     first: values.get('first'), second: values.get('second'), weightBps: Math.round(Number(values.get('weight')) * 100),
   };
+  setMessage('#create-message');
   try {
     validateCreation(action);
     const first = state.assets.find(asset => asset.id === action.first);
@@ -310,27 +375,32 @@ function reviewCreate(event) {
     showReview(action, 'Create ' + action.name + ' (' + action.symbol + ') with ' +
       action.weightBps / 100 + '% ' + first.symbol + ' and ' + (10_000 - action.weightBps) / 100 + '% ' + second.symbol + '.');
   } catch (error) {
-    notice(error.message, '', true);
+    setMessage('#create-message', error.message);
   }
 }
 
 async function reviewVault(event, type) {
   event.preventDefault();
   if (state.busy || state.tracking || !state.basket) return;
-  if (!state.wallet) return openWallet();
+  const form = event.currentTarget;
+  if (!state.wallet) return openWallet(() => {
+    if (state.screen === 'basket-panel' && !form.hidden) form.requestSubmit();
+  });
   const basket = state.basket;
   const wallet = state.wallet;
-  const values = new FormData(event.target);
+  const values = new FormData(form);
   const action = type === 'deposit'
     ? { type, basketId: basket.id, a: String(values.get('a')), b: String(values.get('b')) }
     : { type, basketId: basket.id, shares: String(values.get('shares')) };
   setBusy(true);
+  setMessage('#' + type + '-message');
   try {
     if (type === 'redeem' && BigInt(basket.shares) < toBaseUnits(action.shares)) {
       throw new Error('Your wallet does not hold enough shares.');
     }
     const quote = await quoteAction(action);
-    if (wallet !== state.wallet || basket.id !== state.basket?.id) return;
+    if (wallet !== state.wallet || basket.id !== state.basket?.id || state.screen !== 'basket-panel' ||
+      $('#' + type + '-form').hidden) return;
     const [a, b] = basket.assets;
     const description = type === 'deposit'
       ? 'Deposit ' + action.a + ' ' + a.symbol + ' and ' + action.b + ' ' + b.symbol + ' into ' + basket.name +
@@ -339,7 +409,7 @@ async function reviewVault(event, type) {
         formatUnits(quote.minA, a.decimals) + ' ' + a.symbol + ' and ' + formatUnits(quote.minB, b.decimals) + ' ' + b.symbol + '.';
     showReview({ ...action, ...quote }, description);
   } catch (error) {
-    notice(error.message, '', true);
+    if (wallet === state.wallet && basket.id === state.basket?.id) setMessage('#' + type + '-message', error.message);
   } finally {
     setBusy(false);
   }
@@ -380,15 +450,15 @@ async function checkTransaction() {
     return;
   }
   if (action?.type === 'create') {
-    $('#create-panel').hidden = true;
-    $('#create-form').reset();
-    updateWeight();
+    resetCreateForm();
+    if (state.screen === 'create-panel') showScreen('baskets-view');
   }
   const messages = { create: 'Basket created.', deposit: 'Deposit confirmed.', redeem: 'Redemption confirmed.' };
   notice(messages[action?.type] ?? 'Transaction confirmed on Stellar Testnet.', hash);
   if (action?.type === 'create' || !action) await refreshRegistry(result.value?.id);
-  else {
+  else if (state.selected?.id === action.basketId) {
     $('#' + action.type + '-form').reset();
+    showVaultForm(null);
     await loadDetails();
   }
   await refreshBalances();
@@ -421,9 +491,11 @@ async function confirm() {
     const unsigned = await prepareAction(action, wallet.address);
     if (wallet.kind === 'external') {
       state.signing = { ...review, unsigned };
+      $('#notice').hidden = true;
       $('#unsigned-xdr').value = unsigned.toXDR();
+      $('#unsigned-details').open = false;
       $('#signed-form').reset();
-      $('#sign-message').textContent = '';
+      setMessage('#sign-message');
       $('#sign-dialog').showModal();
       return;
     }
@@ -451,7 +523,7 @@ async function receiveSignature(event) {
     $('#sign-dialog').close();
     await sendSigned(signed, signing.action);
   } catch (error) {
-    if ($('#sign-dialog').open) $('#sign-message').textContent = error.message;
+    if ($('#sign-dialog').open) setMessage('#sign-message', error.message);
     else notice(error.message, state.tracking?.hash, true);
   } finally {
     setBusy(false);
@@ -462,10 +534,21 @@ async function copyUnsigned() {
   const field = $('#unsigned-xdr');
   try {
     await navigator.clipboard.writeText(field.value);
-    $('#sign-message').textContent = 'Unsigned transaction copied.';
+    setMessage('#sign-message', 'Transaction copied.');
   } catch {
+    $('#unsigned-details').open = true;
     field.select();
-    $('#sign-message').textContent = 'Copy the selected transaction.';
+    setMessage('#sign-message', 'Copy the selected transaction.');
+  }
+}
+
+async function copyWalletAddress() {
+  if (!state.wallet) return;
+  try {
+    await navigator.clipboard.writeText(state.wallet.address);
+    setMessage('#copy-address-message', 'Address copied.');
+  } catch {
+    setMessage('#copy-address-message', 'Select the address above to copy it.');
   }
 }
 
@@ -480,31 +563,43 @@ async function resumeConfirmation() {
   }
 }
 
-$('#open-wallet').addEventListener('click', openWallet);
+$('#open-wallet').addEventListener('click', () => openWallet());
+$('#wallet-connect').addEventListener('click', () => openWallet());
 $('#close-wallet').addEventListener('click', () => $('#wallet-dialog').close());
 $('#disconnect').addEventListener('click', () => chooseWallet(null));
+$('#copy-address').addEventListener('click', copyWalletAddress);
 $('#connect-varial').addEventListener('click', connectVarial);
 $('#external-wallet-form').addEventListener('submit', connectExternal);
-$('#new-basket').addEventListener('click', () => {
-  $('#create-panel').hidden = false;
-  $('#create-form').elements.name.focus();
-});
-$('#close-create').addEventListener('click', () => { $('#create-panel').hidden = true; });
-$('#refresh').addEventListener('click', () => Promise.all([refreshRegistry(), refreshBalances(), loadAssets()]));
+$('#new-basket').addEventListener('click', () => showScreen('create-panel'));
+for (const id of ['close-create', 'close-basket', 'baskets-tab']) {
+  $('#' + id).addEventListener('click', () => showScreen('baskets-view'));
+}
+$('#wallet-tab').addEventListener('click', () => showScreen('wallet-view'));
+$('#refresh').addEventListener('click', () => Promise.all([refreshRegistry(), loadAssets()]));
 $('#refresh-balances').addEventListener('click', refreshBalances);
 $('#prev-page').addEventListener('click', () => { state.offset -= PAGE_SIZE; refreshRegistry(null); });
 $('#next-page').addEventListener('click', () => { state.offset += PAGE_SIZE; refreshRegistry(null); });
-$('#create-form').addEventListener('input', updateWeight);
+$('#create-form').addEventListener('input', () => {
+  setMessage('#create-message');
+  updateAllocation();
+});
+for (const button of document.querySelectorAll('[data-weight]')) {
+  button.addEventListener('click', () => setSplit(button.dataset.weight));
+}
 $('#create-form').addEventListener('submit', reviewCreate);
+for (const type of ['deposit', 'redeem']) {
+  $('#open-' + type).addEventListener('click', () => showVaultForm($('#' + type + '-form').hidden ? type : null));
+  $('#' + type + '-form').addEventListener('input', () => setMessage('#' + type + '-message'));
+  $('#' + type + '-form').addEventListener('submit', event => reviewVault(event, type));
+}
 $('#use-opening-deposit').addEventListener('click', () => {
   if (state.basket?.supply !== 0n) return;
   const amounts = minimumOpeningDeposit(state.basket.config);
   const { a, b } = $('#deposit-form').elements;
   a.value = amounts.a;
   b.value = amounts.b;
+  setMessage('#deposit-message');
 });
-$('#deposit-form').addEventListener('submit', event => reviewVault(event, 'deposit'));
-$('#redeem-form').addEventListener('submit', event => reviewVault(event, 'redeem'));
 $('#cancel-review').addEventListener('click', () => $('#review-dialog').close());
 $('#review-dialog').addEventListener('close', () => { state.review = null; });
 $('#confirm').addEventListener('click', confirm);
