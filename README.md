@@ -8,12 +8,24 @@
 
 | Path | What |
 |---|---|
+| `app/` | Browser app for Stellar Testnet with wallet signing |
 | `contracts/` | Soroban basket factory, vault, share token, and lifecycle tests |
 | `landing/` | Static landing page (deploys to Vercel as is) |
 | `docs/PRODUCT.md` | Product document: problem, users, flows, scope, asset availability, metrics, risks |
 | `docs/TECH_SPEC.md` | Technical spec: Soroban contracts, API, SDK, mobile, testing, deployment |
 | `docs/LANDING_SPEC.md` | Landing page structure, content rules and design tokens |
 | `vercel.json` | Serves `landing/` with no build step |
+
+## Run the Testnet app
+
+```sh
+cd app
+npm ci
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:3001/testnet/. See [the app README](app/README.md) for wallet and hosting setup.
 
 ## Build and test the Soroban contracts
 

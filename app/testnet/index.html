@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://soroban-testnet.stellar.org; base-uri 'none'; form-action 'none'">
+  <title>Cairn | Stellar Testnet</title>
+  <meta name="description" content="Create, fund, and redeem two-asset Cairn baskets on Stellar Testnet.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/testnet.css">
+  <script type="module" src="/testnet.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/testnet/"><img src="/favicon.svg" alt="" width="32" height="32"> Cairn</a>
+    <span class="network"><span></span> Stellar Testnet</span>
+    <nav aria-label="Cairn">
+      <button id="open-wallet" class="btn compact">Connect wallet</button>
+    </nav>
+  </header>
+
+  <main>
+    <header class="hero">
+      <div>
+        <h1>Build your own basket.</h1>
+        <p>Choose an allocation, hold it as one position, and redeem into both assets.</p>
+      </div>
+      <button id="new-basket" class="btn primary" disabled>Create basket</button>
+    </header>
+    <p id="asset-status" class="notice" role="status" hidden></p>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden>
+      <p id="notice-text"></p>
+      <div class="receipt-actions">
+        <button id="check-tx" class="text-btn" hidden>Check transaction</button>
+        <a id="receipt-link" target="_blank" rel="noopener" hidden>View testnet receipt ↗</a>
+      </div>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <section class="panel registry" aria-labelledby="registry-heading">
+          <div class="section-head">
+            <h2 id="registry-heading">Baskets</h2>
+            <button id="refresh" class="text-btn">Refresh</button>
+          </div>
+          <p id="registry-status" class="muted" role="status">Loading the testnet registry…</p>
+          <div id="basket-list" class="basket-list"></div>
+          <div id="pagination" class="pagination" hidden>
+            <button id="prev-page" class="text-btn">Previous</button>
+            <span id="page-label"></span>
+            <button id="next-page" class="text-btn">Next</button>
+          </div>
+        </section>
+        <section class="panel holdings" aria-labelledby="holdings-heading">
+          <h2 id="holdings-heading">Wallet balances</h2>
+          <p id="wallet-balance-status" class="muted">Connect a wallet to see your test assets.</p>
+          <dl id="wallet-balances" hidden></dl>
+        </section>
+      </aside>
+
+      <div class="workspace">
+        <section id="create-panel" class="panel create-panel" aria-labelledby="create-heading" hidden>
+          <div class="section-head">
+            <h2 id="create-heading">Create a basket</h2>
+            <button id="close-create" class="text-btn">Close</button>
+          </div>
+          <form id="create-form">
+            <div class="fields">
+              <label>Basket name<input name="name" required maxlength="64"></label>
+              <label>Share symbol<input name="symbol" required maxlength="12" pattern="[A-Za-z0-9]{1,12}"></label>
+            </div>
+            <div class="fields allocation">
+              <label>First asset
+                <select name="first" required><option value="">Choose an asset</option></select>
+              </label>
+              <label>First weight (%)
+                <input name="weight" type="number" min="0.01" max="99.99" step="0.01" required>
+              </label>
+            </div>
+            <p id="second-weight" class="muted" hidden></p>
+            <button type="submit" class="btn primary requires-wallet">Review creation</button>
+          </form>
+        </section>
+
+        <section id="basket-panel" class="panel basket-panel" aria-labelledby="basket-title">
+          <div class="section-head">
+            <div>
+              <p id="basket-id" class="eyebrow" hidden></p>
+              <h2 id="basket-title">Choose a basket</h2>
+            </div>
+            <span id="share-symbol" class="symbol" hidden></span>
+          </div>
+          <p id="detail-status" class="muted">Select a basket to see its allocation and vault.</p>
+          <div id="basket-content" hidden>
+            <div class="summary">
+              <div><span>Total shares</span><strong id="supply">—</strong></div>
+              <div><span>Your shares</span><strong id="shares">—</strong></div>
+            </div>
+            <table>
+              <thead><tr><th scope="col">Asset</th><th scope="col">Target weight</th><th scope="col">In vault</th></tr></thead>
+              <tbody id="assets"></tbody>
+            </table>
+            <p class="muted">Deposits and redemptions move both test assets directly.</p>
+            <div class="actions">
+              <form id="deposit-form">
+                <h3>Deposit</h3>
+                <label><span id="deposit-a-label">First asset</span><input name="a" inputmode="decimal" autocomplete="off" required></label>
+                <label><span id="deposit-b-label">Second asset</span><input name="b" inputmode="decimal" autocomplete="off" required></label>
+                <button type="submit" class="btn primary requires-wallet">Preview deposit</button>
+              </form>
+              <form id="redeem-form">
+                <h3>Redeem</h3>
+                <label>Shares to redeem<input name="shares" inputmode="decimal" autocomplete="off" required></label>
+                <button type="submit" class="btn requires-wallet">Preview redemption</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="wallet-dialog" aria-labelledby="wallet-heading">
+    <div class="section-head"><h2 id="wallet-heading">Connect a test wallet</h2><button id="close-wallet" class="text-btn">Close</button></div>
+    <div id="connected-wallet" hidden>
+      <p id="connected-name"></p>
+      <p id="connected-address" class="address"></p>
+      <button id="disconnect" class="btn">Disconnect</button>
+    </div>
+    <div id="wallet-options">
+      <button id="connect-varial" class="btn primary">Connect Varial / Freighter</button>
+      <form id="external-wallet-form">
+        <label>Stellar Testnet public address
+          <input name="address" minlength="56" maxlength="56" required autocomplete="off" spellcheck="false">
+        </label>
+        <button type="submit" class="btn">Use an external signer</button>
+      </form>
+    </div>
+    <p id="wallet-message" class="muted" role="status"></p>
+  </dialog>
+
+  <dialog id="review-dialog" aria-labelledby="review-heading">
+    <div class="section-head"><h2 id="review-heading">Review transaction</h2><button id="cancel-review" class="text-btn">Cancel</button></div>
+    <p id="review-summary"></p>
+    <p id="review-wallet" class="muted"></p>
+    <button id="confirm" class="btn primary">Confirm on testnet</button>
+  </dialog>
+
+  <dialog id="sign-dialog" aria-labelledby="sign-heading">
+    <div class="section-head"><h2 id="sign-heading">Sign on Stellar Testnet</h2><button id="close-sign" class="text-btn">Cancel</button></div>
+    <p class="muted">Copy the unsigned transaction, sign it on Testnet in your wallet, and paste the signed envelope here.</p>
+    <label>Unsigned transaction XDR<textarea id="unsigned-xdr" rows="3" readonly></textarea></label>
+    <div class="receipt-actions">
+      <button id="copy-xdr" class="text-btn">Copy unsigned XDR</button>
+      <a href="https://lab.stellar.org/transaction/import" target="_blank" rel="noopener noreferrer">Open Stellar Lab ↗</a>
+    </div>
+    <form id="signed-form">
+      <label>Signed transaction XDR<textarea name="xdr" rows="3" maxlength="65536" required spellcheck="false"></textarea></label>
+      <button class="btn primary" type="submit">Submit signed transaction</button>
+    </form>
+    <p id="sign-message" class="muted" role="status"></p>
+  </dialog>
+</body>
+</html>
