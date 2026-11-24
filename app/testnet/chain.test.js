@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Account, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { PASSPHRASE, basketPage, formatUnits, signedTransaction, toBaseUnits, transactionHash, validateCreation } from './chain.js';
+import { Account, Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
+import { PASSPHRASE, basketPage, formatUnits, signedTransaction, toBaseUnits, transactionHash, validateCreation, walletBalances } from './chain.js';
 import { testnetDeployment } from './deployment.js';
 
 test('token amounts keep all seven decimal places', () => {
@@ -14,11 +14,40 @@ test('token amounts keep all seven decimal places', () => {
 });
 
 test('only approved asset codes and positive complementary weights can be built', () => {
-  const params = { name: 'Test basket', symbol: 'TEST', first: testnetDeployment.assets[0], weightBps: 6000 };
+  const params = { name: 'Test basket', symbol: 'TEST', first: testnetDeployment.assets.CAIRNA, weightBps: 6000 };
   assert.doesNotThrow(() => validateCreation(params));
   assert.throws(() => validateCreation({ ...params, first: 'USDC' }));
   assert.throws(() => validateCreation({ ...params, weightBps: 10000 }));
   assert.throws(() => validateCreation({ ...params, name: '🙂'.repeat(17) }));
+});
+
+test('wallet balances keep XLM and distinguish absent trustlines from zero balances', async t => {
+  const owner = Keypair.random().publicKey();
+  let hasTrustline = false;
+  t.mock.method(rpc.Server.prototype, 'getLedgerEntries', async (account, assetA, assetB) => {
+    assert.equal(account.type, 'account');
+    for (const [symbol, key] of [['CAIRNA', assetA], ['CAIRNB', assetB]]) {
+      const asset = new Asset(symbol, testnetDeployment.assetIssuer);
+      assert.equal(key.type, 'trustline');
+      assert.equal(key.value.asset.toXdr('base64'), asset.toTrustLineXdrObject().toXdr('base64'));
+      assert.equal(asset.contractId(PASSPHRASE), testnetDeployment.assets[symbol]);
+    }
+    const accountEntry = { key: account, val: { value: { balance: 1_000_000_001n } } };
+    const trustlineEntry = { key: assetA, val: { value: { balance: 0n } } };
+    return { entries: hasTrustline ? [trustlineEntry, accountEntry] : [accountEntry] };
+  });
+
+  assert.deepEqual(await walletBalances(owner), [
+    { symbol: 'XLM', balance: 1_000_000_001n },
+    { symbol: 'CAIRNA', balance: null, missingTrustline: true },
+    { symbol: 'CAIRNB', balance: null, missingTrustline: true },
+  ]);
+  hasTrustline = true;
+  assert.deepEqual(await walletBalances(owner), [
+    { symbol: 'XLM', balance: 1_000_000_001n },
+    { symbol: 'CAIRNA', balance: 0n, missingTrustline: false },
+    { symbol: 'CAIRNB', balance: null, missingTrustline: true },
+  ]);
 });
 
 test('amounts respect each token’s precision and registry pages start after early fixtures', () => {

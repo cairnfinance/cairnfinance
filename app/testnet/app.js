@@ -4,6 +4,7 @@ import {
   quoteAction, read, receiptUrl, requireFundedWallet, signedTransaction, submitTransaction,
   toBaseUnits, transactionHash, validateCreation, waitForTransaction, walletBalances,
 } from './chain.js';
+import { testnetDeployment } from './deployment.js';
 
 const $ = selector => document.querySelector(selector);
 const PAGE_SIZE = 10;
@@ -61,22 +62,30 @@ async function refreshBalances() {
   const wallet = state.wallet;
   const status = $('#wallet-balance-status');
   const target = $('#wallet-balances');
+  const help = $('#wallet-asset-help');
+  const refresh = $('#refresh-balances');
+  refresh.disabled = true;
   target.hidden = true;
+  help.hidden = true;
   status.hidden = false;
-  status.textContent = wallet ? 'Reading wallet balances…' : 'Connect a wallet to see your test assets.';
+  status.textContent = wallet ? 'Reading wallet balances…' : 'Connect a wallet to see your Testnet balances.';
   if (!wallet) return;
   try {
     const balances = await walletBalances(wallet.address);
     if (request !== state.balanceRequest) return;
-    target.replaceChildren(...balances.map(({ symbol, balance, decimals }) => {
+    target.replaceChildren(...balances.map(({ symbol, balance, missingTrustline }) => {
       const row = document.createElement('div');
-      row.append(cell('dt', symbol), cell('dd', formatUnits(balance, decimals)));
+      const amount = missingTrustline ? 'Trustline needed' : balance === null ? 'Asset issuer' : formatUnits(balance);
+      row.append(cell('dt', symbol), cell('dd', amount));
       return row;
     }));
     status.hidden = true;
     target.hidden = false;
+    help.hidden = !balances.some(({ missingTrustline }) => missingTrustline);
   } catch {
-    if (request === state.balanceRequest) status.textContent = 'Could not read this wallet’s test-asset balances.';
+    if (request === state.balanceRequest) status.textContent = 'Could not read balances from Stellar Testnet. Try refreshing.';
+  } finally {
+    if (request === state.balanceRequest) refresh.disabled = false;
   }
 }
 
@@ -467,6 +476,7 @@ $('#new-basket').addEventListener('click', () => {
 });
 $('#close-create').addEventListener('click', () => { $('#create-panel').hidden = true; });
 $('#refresh').addEventListener('click', () => Promise.all([refreshRegistry(), refreshBalances(), loadAssets()]));
+$('#refresh-balances').addEventListener('click', refreshBalances);
 $('#prev-page').addEventListener('click', () => { state.offset -= PAGE_SIZE; refreshRegistry(null); });
 $('#next-page').addEventListener('click', () => { state.offset += PAGE_SIZE; refreshRegistry(null); });
 $('#create-form').addEventListener('input', updateWeight);
@@ -483,6 +493,7 @@ $('#signed-form').addEventListener('submit', receiveSignature);
 $('#check-tx').addEventListener('click', resumeConfirmation);
 
 updateWallet();
+$('#wallet-asset-issuer').textContent = testnetDeployment.assetIssuer;
 refreshRegistry();
 loadAssets();
 try {

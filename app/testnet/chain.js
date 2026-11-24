@@ -1,5 +1,5 @@
 import {
-  Account, Address, Contract, Keypair, Networks, StrKey, TransactionBuilder,
+  Account, Address, Asset, Contract, Keypair, Networks, StrKey, TransactionBuilder,
   nativeToScVal, rpc, scValToNative, xdr,
 } from '@stellar/stellar-sdk';
 import { testnetDeployment } from './deployment.js';
@@ -8,7 +8,8 @@ export const FACTORY = testnetDeployment.factory;
 export const RPC_URL = testnetDeployment.rpcUrl;
 export const PASSPHRASE = Networks.TESTNET;
 const READ_ACCOUNT = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
-const ASSETS = testnetDeployment.assets;
+const ASSETS = Object.values(testnetDeployment.assets);
+const CLASSIC_ASSETS = Object.keys(testnetDeployment.assets).map(code => new Asset(code, testnetDeployment.assetIssuer));
 const MAX_AMOUNT = (1n << 127n) - 1n;
 const TRANSACTION_LIFETIME = 180;
 const server = new rpc.Server(RPC_URL, { timeout: 15000 });
@@ -185,10 +186,24 @@ export async function requireFundedWallet(owner) {
 }
 
 export async function walletBalances(owner) {
-  return Promise.all(ASSETS.map(async id => {
-    const [asset, balance] = await Promise.all([assetMetadata(id), read(id, 'balance', [address(owner)])]);
-    return { ...asset, balance };
+  const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
+  const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }));
+  const trustlines = CLASSIC_ASSETS.map(asset => ({
+    symbol: asset.getCode(),
+    key: xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset: asset.toTrustLineXdrObject() })),
   }));
+  const { entries } = await server.getLedgerEntries(accountKey, ...trustlines.map(({ key }) => key));
+  const values = new Map(entries.map(({ key, val }) => [key.toXdr('base64'), val.value]));
+  const account = values.get(accountKey.toXdr('base64'));
+  if (!account) throw new Error('The wallet account was not found on Stellar Testnet.');
+
+  return [
+    { symbol: 'XLM', balance: account.balance },
+    ...trustlines.map(({ symbol, key }) => {
+      const entry = values.get(key.toXdr('base64'));
+      return { symbol, balance: entry?.balance ?? null, missingTrustline: !entry && owner !== testnetDeployment.assetIssuer };
+    }),
+  ];
 }
 
 function createParams(action) {

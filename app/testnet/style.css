@@ -67,11 +67,12 @@ main { max-width: 1180px; padding: 36px 24px 64px; margin: auto; }
 .basket-row[aria-current="true"] { border-color: var(--gold); background: #2e2c21; }
 .basket-row small, .pagination { color: var(--muted); font-size: .82rem; }
 .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 6px; }
-.holdings h2 { margin-bottom: 12px; }
 .holdings dl { margin: 0; }
-.holdings dl div { display: flex; justify-content: space-between; padding: 5px 0; }
+.holdings dl div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; }
 .holdings dt { color: var(--muted); }
-.holdings dd { margin: 0; font-variant-numeric: tabular-nums; }
+.holdings dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#wallet-asset-help { margin-top: 12px; }
+#wallet-asset-issuer { display: block; margin-top: 6px; overflow-wrap: anywhere; user-select: all; }
 .eyebrow { color: var(--muted); font-size: .82rem; margin-bottom: 6px; }
 .symbol { color: var(--gold); font-size: .82rem; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .summary { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-bottom: 15px; }

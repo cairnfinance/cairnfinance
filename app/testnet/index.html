@@ -53,9 +53,16 @@
           </div>
         </section>
         <section class="panel holdings" aria-labelledby="holdings-heading">
-          <h2 id="holdings-heading">Wallet balances</h2>
-          <p id="wallet-balance-status" class="muted">Connect a wallet to see your test assets.</p>
+          <div class="section-head">
+            <h2 id="holdings-heading">Wallet balances</h2>
+            <button id="refresh-balances" class="text-btn" aria-label="Refresh wallet balances" disabled>Refresh</button>
+          </div>
+          <p id="wallet-balance-status" class="muted" role="status">Connect a wallet to see your Testnet balances.</p>
           <dl id="wallet-balances" hidden></dl>
+          <div id="wallet-asset-help" class="muted" hidden>
+            <p>Add each missing asset in your Testnet wallet using this issuer address before receiving it.</p>
+            <code id="wallet-asset-issuer"></code>
+          </div>
         </section>
       </aside>
 
