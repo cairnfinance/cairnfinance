@@ -8,10 +8,12 @@ export const FACTORY = testnetDeployment.factory;
 export const RPC_URL = testnetDeployment.rpcUrl;
 export const PASSPHRASE = Networks.TESTNET;
 const READ_ACCOUNT = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
-const CLASSIC_ASSETS = Object.entries(testnetDeployment.assets).map(([symbol, { issuer, contract }]) => ({
-  symbol, issuer, contract, asset: new Asset(symbol, issuer),
+const { XLM, ...issuedAssets } = testnetDeployment.assets;
+const ASSET_CATALOG = Object.entries(testnetDeployment.assets);
+const ISSUED_ASSETS = Object.entries(issuedAssets).map(([symbol, { issuer }]) => ({
+  symbol, issuer, asset: new Asset(symbol, issuer),
 }));
-const ASSETS = new Set(CLASSIC_ASSETS.map(({ contract }) => contract));
+const ASSETS = new Set(ASSET_CATALOG.map(([, { contract }]) => contract));
 const MAX_AMOUNT = (1n << 127n) - 1n;
 const TRANSACTION_LIFETIME = 180;
 const server = new rpc.Server(RPC_URL, { timeout: 15000 });
@@ -178,7 +180,7 @@ function assetMetadata(id) {
       .then(([symbol, decimals]) => {
         scaleFor(decimals);
         if (typeof symbol !== 'string' || !symbol) throw new Error('The token has no symbol.');
-        return { id, symbol, decimals };
+        return { id, symbol: id === XLM.contract ? 'XLM' : symbol, decimals };
       })
       .catch(error => {
         metadata.delete(id);
@@ -190,7 +192,7 @@ function assetMetadata(id) {
 }
 
 export async function approvedAssets() {
-  const assets = await Promise.all(CLASSIC_ASSETS.map(async ({ contract, symbol }) => {
+  const assets = await Promise.all(ASSET_CATALOG.map(async ([symbol, { contract }]) => {
     const price = await read(FACTORY, 'asset_price', [address(contract)]);
     return price == null ? null : { id: contract, symbol };
   }));
@@ -209,7 +211,7 @@ export async function requireFundedWallet(owner) {
 export async function walletBalances(owner) {
   const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
   const accountKey = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }));
-  const trustlines = CLASSIC_ASSETS.map(({ symbol, issuer, asset }) => ({
+  const trustlines = ISSUED_ASSETS.map(({ symbol, issuer, asset }) => ({
     symbol, issuer,
     key: xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset: asset.toTrustLineXdrObject() })),
   }));
@@ -255,7 +257,8 @@ export async function quoteAction(action) {
   const { vault } = await getBasket(action.basketId);
   if (action.type === 'deposit') {
     const config = await read(vault, 'config');
-    const shares = await read(vault, 'preview_deposit', [depositAmounts(action, config)]);
+    const { a, b } = depositAmounts(action, config);
+    const shares = await read(vault, 'preview_deposit', [amountMap(a, b)]);
     return { minShares: shares.toString() };
   }
   if (action.type === 'redeem') {
@@ -266,7 +269,21 @@ export async function quoteAction(action) {
 }
 
 function depositAmounts(action, config) {
-  return amountMap(toBaseUnits(action.a, config.asset_a.decimals), toBaseUnits(action.b, config.asset_b.decimals));
+  return {
+    a: toBaseUnits(action.a, config.asset_a.decimals),
+    b: toBaseUnits(action.b, config.asset_b.decimals),
+  };
+}
+
+export function requireXlmDepositBudget(account, baseReserve, amount, fee) {
+  const extension = account.ext.v1;
+  const sponsorship = extension?.ext.v2;
+  const reserveUnits = 2 + account.numSubEntries + (sponsorship?.numSponsoring ?? 0) - (sponsorship?.numSponsored ?? 0);
+  const reserve = BigInt(reserveUnits) * BigInt(baseReserve);
+  const selling = extension?.liabilities.selling ?? 0n;
+  if (amount + BigInt(fee) > account.balance - reserve - selling) {
+    throw new Error('Lower the XLM deposit to leave enough for your Stellar account reserve and transaction fee.');
+  }
 }
 
 export async function prepareAction(action, owner) {
@@ -275,16 +292,21 @@ export async function prepareAction(action, owner) {
   let contract = FACTORY;
   let method = 'create_basket';
   let parameters;
+  let xlmAmount = 0n;
   switch (action.type) {
     case 'create':
       parameters = [signer, createParams(action)];
       break;
-    case 'deposit':
+    case 'deposit': {
       ({ vault: contract } = await getBasket(action.basketId));
       method = 'deposit';
-      parameters = [signer, depositAmounts(action, await read(contract, 'config')),
-        number(parseMinimum(action.minShares), 'i128')];
+      const config = await read(contract, 'config');
+      const { a, b } = depositAmounts(action, config);
+      if (config.asset_a.token === XLM.contract) xlmAmount = a;
+      if (config.asset_b.token === XLM.contract) xlmAmount = b;
+      parameters = [signer, amountMap(a, b), number(parseMinimum(action.minShares), 'i128')];
       break;
+    }
     case 'redeem':
       ({ vault: contract } = await getBasket(action.basketId));
       method = 'redeem';
@@ -295,10 +317,17 @@ export async function prepareAction(action, owner) {
       throw new Error('Unknown Cairn transaction.');
   }
 
-  const tx = transaction(await server.getAccount(owner), contract, method, parameters);
+  const [account, ledger] = xlmAmount > 0n
+    ? await Promise.all([server.getAccountEntry(owner), server.getLatestLedger()])
+    : [null, null];
+  const source = account ? new Account(owner, account.seqNum.toString()) : await server.getAccount(owner);
+  const tx = transaction(source, contract, method, parameters);
+  if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, tx.fee);
   const simulation = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(simulation)) throw simulationError(method, simulation.error);
-  return rpc.assembleTransaction(tx, simulation).build();
+  const unsigned = rpc.assembleTransaction(tx, simulation).build();
+  if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, unsigned.fee);
+  return unsigned;
 }
 
 export function transactionHash(transaction) {

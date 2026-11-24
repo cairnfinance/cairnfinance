@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Account, Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import {
-  PASSPHRASE, basketPage, formatUnits, minimumOpeningDeposit, signedTransaction, toBaseUnits,
+  PASSPHRASE, basketPage, formatUnits, minimumOpeningDeposit, requireXlmDepositBudget, signedTransaction, toBaseUnits,
   transactionHash, validateCreation, walletBalances,
 } from './chain.js';
 import { testnetDeployment } from './deployment.js';
@@ -17,10 +17,13 @@ test('token amounts keep all seven decimal places', () => {
 });
 
 test('basket creation requires two distinct supported contracts and positive complementary weights', () => {
-  const { USDC, EURC, PYUSD } = testnetDeployment.assets;
+  const { XLM, USDC, EURC, PYUSD } = testnetDeployment.assets;
   const params = { name: 'Test basket', symbol: 'TEST', first: USDC.contract, second: EURC.contract, weightBps: 6000 };
+  assert.equal(XLM.contract, Asset.native().contractId(PASSPHRASE));
   assert.doesNotThrow(() => validateCreation(params));
   assert.doesNotThrow(() => validateCreation({ ...params, second: PYUSD.contract }));
+  assert.doesNotThrow(() => validateCreation({ ...params, first: XLM.contract }));
+  assert.doesNotThrow(() => validateCreation({ ...params, second: XLM.contract }));
   assert.throws(() => validateCreation({ ...params, first: 'USDC' }));
   assert.throws(() => validateCreation({ ...params, second: null }));
   assert.throws(() => validateCreation({ ...params, second: USDC.contract }), /two different assets/);
@@ -30,7 +33,7 @@ test('basket creation requires two distinct supported contracts and positive com
 
 test('wallet balances keep XLM and distinguish absent trustlines from zero balances', async t => {
   const owner = Keypair.random().publicKey();
-  const catalog = Object.entries(testnetDeployment.assets);
+  const catalog = Object.entries(testnetDeployment.assets).filter(([, { issuer }]) => issuer);
   let hasTrustline = false;
   t.mock.method(rpc.Server.prototype, 'getLedgerEntries', async (account, ...keys) => {
     assert.equal(account.type, 'account');
@@ -62,8 +65,30 @@ test('the minimum opening deposit uses the exact ratio and issues at least one s
   const usdc = { price: 10_000_000n, decimals: 7, weight_bps: 6000 };
   const eurc = { price: 10_963_000n, decimals: 7, weight_bps: 4000 };
   assert.deepEqual(minimumOpeningDeposit({ asset_a: usdc, asset_b: eurc }), { a: '0.0032889', b: '0.002' });
+  const xlm = { price: 1_299_770n, decimals: 7, weight_bps: 5000 };
+  assert.deepEqual(minimumOpeningDeposit({ asset_a: xlm, asset_b: { ...usdc, weight_bps: 5000 } }), {
+    a: '0.1', b: '0.0129977',
+  });
   const lowValue = { price: 1n, decimals: 7, weight_bps: 5000 };
   assert.deepEqual(minimumOpeningDeposit({ asset_a: lowValue, asset_b: lowValue }), { a: '0.5', b: '0.5' });
+});
+
+test('XLM deposits account for sponsored reserves, selling liabilities, and the assembled fee', () => {
+  const reserve = 5_000_000;
+  const account = {
+    balance: 100_000_000n,
+    numSubEntries: 3,
+    ext: {
+      v1: {
+        liabilities: { selling: 7_500_000n },
+        ext: { v2: { numSponsoring: 1, numSponsored: 2 } },
+      },
+    },
+  };
+  assert.doesNotThrow(() => requireXlmDepositBudget(account, reserve, 72_400_000n, '100000'));
+  assert.throws(() => requireXlmDepositBudget(account, reserve, 72_400_000n, '100001'), /Lower the XLM deposit/);
+  assert.throws(() => requireXlmDepositBudget({ balance: 20_000_000n, numSubEntries: 0, ext: {} },
+    reserve, 10_000_000n, '100'), /Lower the XLM deposit/);
 });
 
 test('amounts respect each token’s precision and registry pages start after early fixtures', () => {

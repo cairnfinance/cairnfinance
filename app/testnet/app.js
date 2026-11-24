@@ -167,6 +167,7 @@ function renderDetails(detail) {
     return row;
   }));
   const opening = $('#opening-deposit');
+  $('#xlm-deposit-note').hidden = !detail.assets.some(asset => asset.id === testnetDeployment.assets.XLM.contract);
   opening.hidden = detail.supply !== 0n;
   if (!opening.hidden) {
     const amounts = minimumOpeningDeposit(detail.config);
@@ -516,7 +517,8 @@ $('#check-tx').addEventListener('click', resumeConfirmation);
 updateWallet();
 $('#wallet-asset-list').replaceChildren(...Object.entries(testnetDeployment.assets).map(([symbol, { issuer, funding }]) => {
   const asset = document.createElement('li');
-  asset.append(cell('strong', symbol), cell('code', issuer));
+  asset.append(cell('strong', symbol));
+  if (issuer) asset.append(cell('code', issuer));
   if (funding) {
     const link = cell('a', funding.label + ' ↗');
     link.href = funding.url;

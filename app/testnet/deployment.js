@@ -8,6 +8,10 @@ export const testnetDeployment = Object.freeze({
   // IDs 0–2 were created during the factory and browser verification runs.
   firstPublicBasketId: 3,
   assets: Object.freeze({
+    XLM: Object.freeze({
+      contract: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+      funding: Object.freeze({ url: 'https://lab.stellar.org/account/fund?network=testnet', label: 'Stellar Lab faucet' }),
+    }),
     USDC: Object.freeze({
       issuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
       contract: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',

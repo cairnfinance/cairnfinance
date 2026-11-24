@@ -61,7 +61,7 @@
           <dl id="wallet-balances" hidden></dl>
           <details id="wallet-asset-help" class="muted" hidden>
             <summary>Get Testnet tokens</summary>
-            <p>Add a trustline in your Testnet wallet using the asset code and issuer before receiving the token.</p>
+            <p>For an issued token, add a trustline in your Testnet wallet using its asset code and issuer.</p>
             <ul id="wallet-asset-list"></ul>
           </details>
         </section>
@@ -125,6 +125,7 @@
                 </div>
                 <label><span id="deposit-a-label">First asset</span><input name="a" inputmode="decimal" autocomplete="off" required></label>
                 <label><span id="deposit-b-label">Second asset</span><input name="b" inputmode="decimal" autocomplete="off" required></label>
+                <p id="xlm-deposit-note" class="muted" hidden>Keep enough XLM in your wallet for your Stellar account reserve and transaction fees.</p>
                 <button type="submit" class="btn primary requires-wallet">Preview deposit</button>
               </form>
               <form id="redeem-form">
