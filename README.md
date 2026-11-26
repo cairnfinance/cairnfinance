@@ -1,93 +1,95 @@
-# Cairn
+<p align="center">
+  <img src="app/favicon.svg" alt="" width="72" height="72">
+</p>
 
-**Custom asset baskets on Stellar, in a mobile app.** Anyone can mix tokenized stocks, tokenized funds, dollars and crypto into one basket, set the weights, and invest in it as a single share, with passkey sign-in and sponsored fees.
+<h1 align="center">Cairn</h1>
 
-> Status: Soroban prototype for creating two-asset baskets, depositing, and redeeming in kind.
+<p align="center"><strong>Build a basket of two Stellar assets and hold it as a single position.</strong></p>
+<p align="center">
+  <a href="https://cairn-testnet.vercel.app/"><strong>Open the Testnet app</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://cairnfinance.xyz/">Visit the website</a>
+  &nbsp;·&nbsp;
+  <a href="#verify-on-stellar-testnet">See the on-chain evidence</a>
+</p>
 
-## Contents
+<p align="center">
+  <img src="docs/images/testnet-welcome.jpg" alt="Cairn mobile welcome screen with passkey onboarding" width="224">
+  &nbsp;
+  <img src="docs/images/testnet-builder.jpg" alt="Cairn mobile builder with XLM and USDC each set to 50 percent" width="224">
+</p>
 
-| Path | What |
-|---|---|
-| `app/` | Browser app for Stellar Testnet with wallet signing |
-| `contracts/` | Soroban basket factory, vault, share token, and lifecycle tests |
-| `landing/` | Static landing page (deploys to Vercel as is) |
-| `docs/PRODUCT.md` | Product document: problem, users, flows, scope, asset availability, metrics, risks |
-| `docs/TECH_SPEC.md` | Technical spec: Soroban contracts, API, SDK, mobile, testing, deployment |
-| `docs/LANDING_SPEC.md` | Landing page structure, content rules and design tokens |
-| `vercel.json` | Serves `landing/` with no build step |
+> **Live on Stellar Testnet.** The app uses test assets and fixed accounting prices. An independent contract audit is a prerequisite for a Mainnet release.
 
-## Run the Testnet app
+## Try it on your phone
+
+1. Open the [Testnet app](https://cairn-testnet.vercel.app/) and tap **Explore first** to browse baskets. When you are ready to transact, create a passkey wallet or connect an existing Varial Testnet wallet.
+2. In **Portfolio**, tap **Add money** to find Testnet funding options. Fund your wallet with both assets you intend to deposit.
+3. Open **Build**, choose two assets, set their weights, and approve **Create basket**. XLM and testnet USDC are one pair you can try.
+4. Open the basket, tap **Invest**, and approve a deposit of both assets. An empty vault shows the minimum first deposit that matches the allocation.
+5. View the shares in **Portfolio** and select **Redeem** to burn shares and receive the underlying assets.
+
+Passkey approvals use your device unlock and a temporary Testnet fee payer. See the [app guide](app/README.md) for Varial, Testnet faucets, and WalletConnect setup.
+
+## Verify on Stellar Testnet
+
+| Check | Evidence |
+| --- | --- |
+| Factory deployment and basket registry | [Factory contract](https://stellar.expert/explorer/testnet/contract/CAXF34REOUZ6JTF7M2XQEVCDO2B4ERRFIHLCTMWU6GXXWFY32LTSZLWP) · [Deployment receipt](https://horizon-testnet.stellar.org/transactions/6a849216d0bce73161c825dc17144dd8f8c565c0ed17d495c5783d65d9a3b1d1) |
+| Independent vault and share token for each basket | [60/40 basket](https://horizon-testnet.stellar.org/transactions/9490c9e257f336ca0bee541ddbd0c0c0c91316234f68dfc19fda3fcfa83a8bdc) · [50/50 basket](https://horizon-testnet.stellar.org/transactions/7fd102184f319104ee8340a9cf1c929d6750b3098d427d4fea0f5b44d043896c) |
+| Two-wallet deposit, share minting, and in-kind redemption | [First wallet deposit](https://horizon-testnet.stellar.org/transactions/dfea0d2aae5751f3e3200ffb5fe07d17dbf4fb242335055745e33c239531be62) · [Second wallet deposit](https://horizon-testnet.stellar.org/transactions/be04800d0e401780bfe1fbac0d00111debb2503df0e92dc063b57cc48441b163) · [Partial redemption](https://horizon-testnet.stellar.org/transactions/ed5fb43994b76274a2b719aae3b1458f7dca077e06a716cc2be7742d78522d5a) · [Final redemption](https://horizon-testnet.stellar.org/transactions/17bf2999e9f7aaedb84b3614da0e39beb93eb2c336ee4eb7e1e5d67b01dc59f7) |
+
+These developer runs used the CAIRNA and CAIRNB test assets. The [factory records](docs/testnet-factory-receipts.json) and [two-wallet vault records](docs/testnet-vault-receipts.json) include the contract IDs and transaction hashes.
+
+## How Cairn works
+
+| Component | Responsibility |
+| --- | --- |
+| [BasketFactory](contracts/basket-factory/src/lib.rs) | Accepts two approved assets and weights totaling 100%, deploys a vault and its share token in one transaction, and records them in a public registry. |
+| [BasketVault](contracts/basket-vault/src/lib.rs) | Holds the underlying assets, quotes deposits and redemptions, and accounts for reserves. |
+| [ShareToken](contracts/share-token/src/lib.rs) | Represents a proportional claim on tracked reserves. Shares are transferable, and only the paired vault can mint or burn them. |
+| [Web app](app/) | Displays basket data from Stellar, prepares transactions, and requests approval from the user’s wallet. |
+
+<details>
+<summary>Contract details</summary>
+
+- The factory admin uses `set_asset_price` to manage the approved assets and their seven-decimal accounting prices for new baskets. Each vault keeps the configuration it received at creation. Use `basket(id)` to read one record or `baskets(start, limit)` to page through the registry, up to 50 records per call.
+- The first deposit matches the configured weights by accounting value. Later deposits follow the reserve ratio with less than one base unit of rounding on the second asset. Token amounts use each asset’s base units. Share minting and partial redemption round down. A final redemption returns the remaining tracked reserves.
+- Use `preview_deposit` and `preview_redeem` for quotes, and set minimum outputs on `deposit` and `redeem`. Use `reserves` and `nav` to read vault state. Deposit through the vault method so the assets enter reserve accounting.
+- For a standalone deployment, compute the vault address from the deployer, salt, and network using `stellar contract id wasm`. Initialize the share token with that vault address, then deploy the vault with the same deployer, salt, and network and pass it the share-token address.
+
+</details>
+
+## Run locally
+
+The web app requires **Node.js 22.12 or newer**.
 
 ```sh
-cd app
+git clone https://github.com/cairnfinance/cairnfinance.git
+cd cairnfinance/app
 npm ci
+npm test
 npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3001/testnet/. See [the app README](app/README.md) for wallet and hosting setup.
+Open [http://127.0.0.1:3001/testnet/](http://127.0.0.1:3001/testnet/). The [app guide](app/README.md) covers configuration and hosting. From the repo root, run `npx serve landing` to preview the static website.
 
-## Build and test the Soroban contracts
+### Build and test the contracts
 
-From the repository root, use Rust with the `wasm32v1-none` target and the Stellar CLI.
+Install **Rust 1.91 or newer** and the **Stellar CLI**, then run these commands from the repository root.
 
 ```sh
+rustup target add wasm32v1-none
 cargo test --workspace --locked
 stellar contract build --locked
 cargo test --workspace --locked -- --ignored
 ```
 
-### Create a basket through the factory
+The last command runs integration tests against the built contract Wasm.
 
-Deploy the factory with an admin address and the uploaded vault and share-token Wasm hashes. The admin sets a positive test price for each approved asset using `set_asset_price`. Prices are in simulated USD with seven decimals. Passing `None` removes an asset from the allowlist for future baskets.
+## Project documents
 
-A creator signs `create_basket` with two approved asset addresses, two positive weights totaling 10,000 basis points, a name, and a share symbol. The factory deploys and pairs both child contracts in one transaction, records the creator and both addresses, and returns that record. The name and symbol have byte limits of 64 and 12, respectively. Each vault keeps the prices set at creation. Use `basket(id)` for a single record or `baskets(start, limit)` for up to 50 records in creation order.
-
-### Deposit and redeem through a vault
-
-The vault accepts two distinct, trusted Stellar token contracts that transfer exact amounts without transfer fees or clawbacks. Token amounts use each asset's base units. Fixed test prices and simulated USD NAV use seven decimal places, as do basket shares.
-
-- The first deposit must match the configured target weights by value. It issues shares at a simulated USD 1 per share. Subsequent deposits must match the reserve ratio, allowing less than one base unit of rounding on the second asset. Share issuance rounds down.
-- The share token supports transfers and allowances. Only its paired vault can mint or burn. Redemption burns shares and returns both assets in proportion to total supply. Outputs round down and the final redemption receives all remaining tracked reserves.
-- `preview_deposit` and `preview_redeem` quote the amounts. `deposit` takes a minimum share amount, and `redeem` takes a minimum amount for each asset. Use `nav` and `reserves` to read the vault state. Always deposit through the vault. Direct transfers fall outside its reserve accounting and cannot be redeemed.
-
-To pair the contracts for a standalone deployment, calculate the vault address with `stellar contract id wasm` using a chosen deployer, salt, and network. Deploy the share token with that address as its `vault` constructor argument, then deploy the vault with the same deployer, salt, and network and pass it the resulting share-token address.
-
-## Create the private repo
-
-```bash
-# from a clone of the reference repo
-cp -r cairn ~/code/cairn && cd ~/code/cairn
-git init && git add . && git commit -m "Cairn: landing, product doc, tech spec"
-git branch -M main
-git remote add origin git@github.com:<you>/cairn.git   # create it as Private on GitHub first
-git push -u origin main
-```
-
-## Run the landing page locally
-
-```bash
-npx serve landing        # or just open landing/index.html in a browser
-```
-
-## Deploy the landing page
-
-```bash
-npx vercel --prod        # from the repo root; vercel.json points at landing/
-```
-
-## Planned repo layout (see TECH_SPEC §2)
-
-```
-contracts/   Soroban (Rust): basket-factory, basket-vault, share-token, oracle-adapter, swap-adapter
-api/         Node 22 + Hono + Postgres (ported from zenoIndex-backend)
-sdk/         @cairn/sdk
-mobile/      Expo app (ported from zenoIndex-mobile-app)
-landing/     this landing page
-scripts/     deploy, seed test assets, faucet
-docs/        product + specs
-```
-
-## Status of claims
-
-The contracts are not audited. All app numbers on the landing page are illustrative mockups. Tokenized U.S. stocks are not yet issued on Stellar; testnet uses mock assets.
+- [Product direction](docs/PRODUCT.md) and [technical design](docs/TECH_SPEC.md) describe the broader product and architecture.
+- [Testnet deployment configuration](app/testnet/deployment.js) bundles the live factory address, approved assets, and wallet configuration.
+- [Landing page design](docs/LANDING_SPEC.md) documents the static website.
