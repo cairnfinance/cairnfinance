@@ -1,8 +1,8 @@
 import { getNetwork, isConnected, requestAccess, signTransaction } from '@stellar/varial-sdk';
 import {
-  PASSPHRASE, approvedAssets, basketDetails, basketPage, basketShares, formatUnits, listBaskets, minimumOpeningDeposit, prepareAction,
-  quoteAction, read, receiptUrl, requireFundedWallet, signedTransaction, submitTransaction,
-  toBaseUnits, transactionHash, validateCreation, waitForTransaction, walletBalances,
+  PASSPHRASE, approvedAssets, balancedDeposit, basketDetails, basketPage, basketShares, basketSummary, displayUnits, displayUsd,
+  formatUnits, listBaskets, minimumOpeningDeposit, positionValue, prepareAction, quoteAction, read, receiptUrl, requireFundedWallet,
+  signedTransaction, submitTransaction, toBaseUnits, transactionHash, validateCreation, waitForTransaction, walletBalances,
 } from './chain.js';
 import { testnetDeployment } from './deployment.js';
 import {
@@ -17,6 +17,7 @@ const PAGE_SIZE = 10;
 const RECEIPT_KEY = 'cairn-testnet-pending';
 const tabs = { 'baskets-view': 'baskets-tab', 'create-panel': 'build-tab', 'portfolio-view': 'portfolio-tab' };
 const screens = ['welcome-view', 'ready-view', ...Object.keys(tabs), 'wallet-view', 'basket-panel'];
+const catalogSymbols = new Map(Object.entries(testnetDeployment.assets).map(([symbol, { contract }]) => [contract, symbol]));
 let mobileClientRequest;
 let mobilePairing;
 let mobileApproval;
@@ -24,12 +25,13 @@ const state = {
   wallet: null, assets: [], basket: null, selected: null, offset: 0, review: null, signing: null,
   tracking: null, busy: false, detailRequest: 0, registryRequest: 0, balanceRequest: 0, assetRequest: 0,
   screen: 'welcome-view', resumeAfterConnect: null, basketBack: 'baskets-view', walletBack: 'baskets-view',
-  portfolioRequest: 0,
+  portfolioRequest: 0, balances: null, registry: null, depositLead: 'a', noticeTimer: 0,
 };
 
 function showScreen(screen) {
   if (state.screen === screen) return;
   state.screen = screen;
+  if ($('#notice').dataset.kind === 'error' && !state.tracking) hideNotice();
   for (const id of screens) $('#' + id).hidden = id !== screen;
   for (const [view, id] of Object.entries(tabs)) {
     if (view === screen) $('#' + id).setAttribute('aria-current', 'page');
@@ -43,7 +45,9 @@ function showScreen(screen) {
 }
 
 function showWallet(funding = false) {
-  if (state.screen !== 'wallet-view') state.walletBack = tabs[state.screen] ? state.screen : 'baskets-view';
+  if (state.screen !== 'wallet-view') {
+    state.walletBack = tabs[state.screen] || state.screen === 'basket-panel' ? state.screen : 'baskets-view';
+  }
   showScreen('wallet-view');
   if (funding) {
     $('#wallet-asset-help').open = true;
@@ -52,21 +56,74 @@ function showWallet(funding = false) {
   }
 }
 
-function setMessage(selector, message = '') {
+function setMessage(selector, message = '', problem = false) {
   const target = $(selector);
   target.textContent = message;
   target.hidden = !message;
+  target.classList.toggle('is-error', problem);
 }
 
-function notice(message, hash = '', problem = false) {
+function hideNotice() {
+  clearTimeout(state.noticeTimer);
+  $('#notice').hidden = true;
+}
+
+function notice(message, hash = '', kind = 'status') {
   const box = $('#notice');
+  clearTimeout(state.noticeTimer);
   $('#notice-text').textContent = message;
+  box.dataset.kind = kind;
   box.hidden = false;
-  box.dataset.kind = problem ? 'error' : 'status';
+  box.classList.remove('pop');
+  void box.offsetWidth;
+  box.classList.add('pop');
   const link = $('#receipt-link');
   link.hidden = !hash;
   if (hash) link.href = receiptUrl(hash);
-  if (problem) box.focus();
+  if (kind === 'success') state.noticeTimer = setTimeout(hideNotice, 9000);
+  if (kind === 'error') box.focus({ preventScroll: true });
+}
+
+function pending(button, active) {
+  button.classList.toggle('loading', active);
+  if (active) button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+}
+
+async function spinWhile(button, task) {
+  button.classList.add('busy');
+  try {
+    return await task;
+  } finally {
+    button.classList.remove('busy');
+  }
+}
+
+async function copyText(text, button) {
+  const label = button.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Select to copy';
+  }
+  setTimeout(() => { button.textContent = label; }, 1600);
+}
+
+function skeletonRows(count) {
+  return Array.from({ length: count }, () => {
+    const row = cell('div', '');
+    row.className = 'row skeleton-row';
+    row.setAttribute('aria-hidden', 'true');
+    row.innerHTML = '<span class="row-ic"></span><span class="row-main"><i></i><i></i></span>';
+    return row;
+  });
+}
+
+function worthText(value) {
+  if (!value) return '';
+  const usd = displayUsd(value);
+  return (usd.startsWith('<') ? 'Worth less than $0.01' : 'Worth about ' + usd) + ' at Testnet prices';
 }
 
 function shortAddress(value) {
@@ -99,7 +156,8 @@ function setBusy(busy) {
 
 function updateWallet() {
   const wallet = state.wallet;
-  $('#open-wallet').textContent = wallet ? shortAddress(wallet.address) : 'Testnet';
+  $('#open-wallet-label').textContent = wallet ? shortAddress(wallet.address) : 'Connect';
+  $('#open-wallet').classList.toggle('connected', Boolean(wallet));
   $('#open-wallet').setAttribute('aria-label', wallet ? 'Open connected wallet' : 'Connect wallet');
   $('#connected-wallet').hidden = !wallet;
   $('#wallet-connect-card').hidden = Boolean(wallet);
@@ -110,6 +168,13 @@ function updateWallet() {
     ? 'Use the contract address above when funding your smart wallet. Stellar Lab supports funding contract addresses.'
     : 'For an issued token, add a trustline using its asset code and issuer.';
   setMessage('#copy-address-message');
+  if (state.registry) renderRegistry();
+}
+
+function walletHolding(assetId) {
+  const { balances, wallet } = state;
+  if (!balances || balances.owner !== wallet?.address) return null;
+  return balances.items.get(catalogSymbols.get(assetId)) ?? null;
 }
 
 async function refreshBalances() {
@@ -127,16 +192,20 @@ async function refreshBalances() {
   try {
     const balances = await walletBalances(wallet.address);
     if (request !== state.balanceRequest) return;
+    state.balances = { owner: wallet.address, items: new Map(balances.map(item => [item.symbol, item])) };
     target.replaceChildren(...balances.map(({ symbol, balance, missingTrustline }) => {
       const row = document.createElement('div');
-      const amount = missingTrustline ? 'Trustline needed' : balance === null ? 'Asset issuer' : formatUnits(balance);
-      row.append(cell('dt', symbol), cell('dd', amount));
+      const amount = cell('dd', missingTrustline ? 'Trustline needed' : balance === null ? 'Asset issuer' : displayUnits(balance));
+      if (balance != null) amount.title = formatUnits(balance) + ' ' + symbol;
+      if (missingTrustline) amount.className = 'needs';
+      row.append(cell('dt', symbol), amount);
       return row;
     }));
     status.hidden = true;
     target.hidden = false;
     const usdc = balances.find(asset => asset.symbol === 'USDC');
-    if (usdc?.balance != null) $('#portfolio-cash').textContent = formatUnits(usdc.balance) + ' USDC';
+    if (usdc?.balance != null) $('#portfolio-cash').textContent = displayUnits(usdc.balance) + ' USDC';
+    renderDepositBalances();
   } catch {
     if (request === state.balanceRequest) status.textContent = 'Could not read balances from Stellar Testnet. Try refreshing.';
   } finally {
@@ -174,6 +243,8 @@ function openWallet(resumeAfterConnect = null) {
 async function connectPasskey(create, fromDialog = false) {
   if (state.busy || state.wallet) return;
   const status = fromDialog ? '#wallet-message' : '#welcome-message';
+  const button = $('#' + (fromDialog ? (create ? 'wallet-passkey' : 'wallet-passkey-open') : (create ? 'create-passkey' : 'unlock-passkey')));
+  pending(button, true);
   for (const id of ['create-passkey', 'unlock-passkey', 'wallet-passkey', 'wallet-passkey-open']) $('#' + id).disabled = true;
   cancelMobilePairing();
   setBusy(true);
@@ -186,10 +257,11 @@ async function connectPasskey(create, fromDialog = false) {
     await chooseWallet(wallet, fromWelcome ? (create ? 'ready-view' : 'baskets-view') : undefined);
   } catch (error) {
     const message = error.name === 'NotAllowedError' ? 'Passkey approval was cancelled. Try again when you’re ready.' : error.message;
-    setMessage(status, message);
-    if (fromDialog && !$('#wallet-dialog').open) notice(message, '', true);
+    setMessage(status, message, true);
+    if (fromDialog && !$('#wallet-dialog').open) notice(message, '', 'error');
   } finally {
     setBusy(false);
+    pending(button, false);
     for (const id of ['create-passkey', 'unlock-passkey', 'wallet-passkey', 'wallet-passkey-open']) $('#' + id).disabled = false;
   }
 }
@@ -269,7 +341,7 @@ async function connectVarialMobile() {
   } catch (error) {
     if (!attempt.signal.aborted) {
       const detail = wallet ? error.message : 'Could not connect to Varial. Check that the app is installed and set to Stellar Testnet.';
-      setMessage('#wallet-message', detail);
+      setMessage('#wallet-message', detail, true);
     }
   } finally {
     if (wallet && state.wallet !== wallet) {
@@ -318,6 +390,7 @@ async function connectVarial() {
   cancelMobilePairing();
   const button = $('#connect-varial');
   button.disabled = true;
+  pending(button, true);
   setMessage('#wallet-message', 'Looking for Varial / Freighter…');
   try {
     const available = await isConnected();
@@ -332,9 +405,10 @@ async function connectVarial() {
     await requireFundedWallet(access.address);
     if ($('#wallet-dialog').open) await chooseWallet({ kind: 'varial', label: 'Varial / Freighter', address: access.address });
   } catch (error) {
-    setMessage('#wallet-message', error.message);
+    setMessage('#wallet-message', error.message, true);
   } finally {
     button.disabled = false;
+    pending(button, false);
   }
 }
 
@@ -345,73 +419,164 @@ async function connectExternal(event) {
   const button = form.querySelector('button');
   const address = form.elements.address.value.trim();
   button.disabled = true;
+  pending(button, true);
   setMessage('#wallet-message', 'Checking the account on Testnet…');
   try {
     await requireFundedWallet(address);
     if ($('#wallet-dialog').open) await chooseWallet({ kind: 'external', label: 'External signer', address });
   } catch (error) {
-    setMessage('#wallet-message', error.message);
+    setMessage('#wallet-message', error.message, true);
   } finally {
     button.disabled = false;
+    pending(button, false);
   }
 }
 
-function renderDetails(detail) {
+function renderDetails(detail, animate = false) {
+  const weights = [detail.config.asset_a.weight_bps, detail.config.asset_b.weight_bps];
+  const connected = Boolean(state.wallet);
+  const empty = detail.supply === 0n;
   $('#basket-title').textContent = detail.name;
   $('#basket-by').textContent = detail.creator === state.wallet?.address ? 'Made by you' : 'By ' + shortAddress(detail.creator);
-  $('#basket-art').innerHTML = cairnArt([detail.config.asset_a.weight_bps, detail.config.asset_b.weight_bps]);
+  $('#basket-art').innerHTML = cairnArt(weights, { animate });
   $('#basket-id').textContent = '#' + detail.id;
-  $('#basket-vault').textContent = detail.vault;
+  $('#basket-vault').textContent = shortAddress(detail.vault);
+  $('#basket-vault').title = detail.vault;
+  $('#vault-link').href = testnetDeployment.explorerBase + 'contract/' + detail.vault;
   $('#share-symbol').textContent = detail.symbol;
-  $('#supply').textContent = formatUnits(detail.supply);
-  $('#shares').textContent = formatUnits(detail.shares);
-  $('#share-value').textContent = detail.supply && detail.nav ? '$' + formatUnits(detail.nav.share_price) : '—';
+  $('#supply').textContent = displayUnits(detail.supply);
+  $('#supply').title = formatUnits(detail.supply);
+  $('#shares').textContent = displayUnits(detail.shares);
+  $('#shares').title = formatUnits(detail.shares);
+  $('.pos-val').hidden = !connected;
+  $('#position-connect').hidden = connected;
+  setMessage('#position-value', connected ? worthText(positionValue(detail.shares, detail.nav)) : '');
+  $('#share-value').textContent = empty ? '$1.00' : detail.nav ? displayUsd(detail.nav.share_price) : '—';
+  $('#share-note').textContent = empty
+    ? 'No shares yet. The first deposit issues shares at $1.00 each.'
+    : 'Based on the basket’s fixed Testnet prices.';
   const hasShares = detail.shares > 0n;
   $('#open-redeem').hidden = !hasShares;
   $('#copy-basket').hidden = hasShares;
   $('#open-deposit').textContent = hasShares ? 'Invest more' : 'Invest';
-  $('#vault-action-basket').textContent = detail.name;
-  $('#basket-split').value = detail.config.asset_a.weight_bps;
+  $('#vault-action-basket').textContent = detail.name + ' · ' + detail.symbol;
+  $('#basket-split').style.setProperty('--a', weights[0] / 100 + '%');
   $('#assets').replaceChildren(...detail.assets.map((asset, index) => {
     const leg = index === 0 ? 'a' : 'b';
     const row = document.createElement('li');
     const holding = document.createElement('div');
-    holding.append(cell('strong', asset.symbol), cell('small', formatUnits(detail.reserves[leg], asset.decimals) + ' in vault'));
+    holding.append(cell('strong', asset.symbol), cell('small', displayUnits(detail.reserves[leg], asset.decimals) + ' in vault'));
     holding.className = 'row-main';
     const token = cell('span', asset.symbol.slice(0, 2));
     token.className = 'token tone-' + index;
-    row.append(token, holding, cell('span', detail.config['asset_' + leg].weight_bps / 100 + '%'));
+    row.append(token, holding, cell('span', weights[index] / 100 + '%'));
     $('#deposit-' + leg + '-label').textContent = asset.symbol + ' amount';
     return row;
   }));
   const opening = $('#opening-deposit');
   $('#xlm-deposit-note').hidden = !detail.assets.some(asset => asset.id === testnetDeployment.assets.XLM.contract);
-  opening.hidden = detail.supply !== 0n;
+  opening.hidden = !empty;
   if (!opening.hidden) {
     const amounts = minimumOpeningDeposit(detail.config);
-    $('#opening-amounts').textContent = 'Minimum first deposit is ' + amounts.a + ' ' + detail.assets[0].symbol +
-      ' and ' + amounts.b + ' ' + detail.assets[1].symbol + '.';
+    $('#opening-amounts').textContent = 'This is the first deposit, so it sets the ratio. The minimum is ' + amounts.a + ' ' +
+      detail.assets[0].symbol + ' and ' + amounts.b + ' ' + detail.assets[1].symbol + '.';
   }
+  renderDepositBalances();
+  renderRedeemEstimate();
   $('#detail-status').hidden = true;
   $('#basket-content').hidden = false;
   $('#basket-dock').hidden = state.screen !== 'basket-panel';
 }
 
+function renderDepositBalances() {
+  state.basket?.assets.forEach((asset, index) => {
+    const holding = walletHolding(asset.id);
+    const target = $('#deposit-' + (index ? 'b' : 'a') + '-balance');
+    target.hidden = !holding || (holding.balance == null && !holding.missingTrustline);
+    target.classList.toggle('is-error', Boolean(holding?.missingTrustline));
+    target.textContent = holding?.missingTrustline ? 'Trustline needed' : 'You have ' + displayUnits(holding?.balance, asset.decimals);
+  });
+}
+
+function renderRedeemEstimate() {
+  const basket = state.basket;
+  $('#redeem-holding').textContent = basket?.shares > 0n ? 'You hold ' + displayUnits(basket.shares) : '';
+  let estimate = 'Receive both assets from the basket.';
+  try {
+    const shares = toBaseUnits($('#redeem-form').elements.shares.value.trim());
+    if (basket?.supply > 0n && shares <= basket.supply) {
+      const [a, b] = basket.assets;
+      estimate = 'You receive about ' + displayUnits(BigInt(basket.reserves.a) * shares / basket.supply, a.decimals) + ' ' + a.symbol +
+        ' and ' + displayUnits(BigInt(basket.reserves.b) * shares / basket.supply, b.decimals) + ' ' + b.symbol + '.';
+    }
+  } catch {
+    // The estimate waits for a valid share amount.
+  }
+  $('#redeem-estimate').textContent = estimate;
+}
+
+function matchDeposit(lead) {
+  const basket = state.basket;
+  const fields = $('#deposit-form').elements;
+  const other = lead === 'a' ? 'b' : 'a';
+  const value = fields[lead].value.trim();
+  state.depositLead = lead;
+  setMessage('#deposit-message');
+  if (!basket || !value) {
+    fields[other].value = '';
+    return;
+  }
+  try {
+    toBaseUnits(value, basket.assets[lead === 'a' ? 0 : 1].decimals);
+  } catch {
+    fields[other].value = '';
+    return;
+  }
+  try {
+    fields[other].value = balancedDeposit(basket, lead, value)[other];
+  } catch (error) {
+    fields[other].value = '';
+    setMessage('#deposit-message', error.message);
+  }
+}
+
+function requireHoldings(basket, amounts) {
+  basket.assets.forEach((asset, index) => {
+    const holding = walletHolding(asset.id);
+    if (!holding) return;
+    if (holding.missingTrustline) {
+      throw new Error('Add a ' + asset.symbol + ' trustline to this wallet first. Open Wallet, then Get Testnet tokens.');
+    }
+    const amount = amounts[index ? 'b' : 'a'];
+    if (holding.balance != null && holding.balance < toBaseUnits(amount, asset.decimals)) {
+      throw new Error('This deposit needs ' + amount + ' ' + asset.symbol + '. Your wallet holds ' +
+        displayUnits(holding.balance, asset.decimals) + ' ' + asset.symbol + '.');
+    }
+  });
+}
+
 async function loadDetails() {
   const request = ++state.detailRequest;
   const record = state.selected;
+  const same = Boolean(record) && state.basket?.id === record.id;
   state.basket = null;
-  $('#basket-content').hidden = true;
   $('#basket-dock').hidden = true;
+  if (!same) $('#basket-content').hidden = true;
   if (!record) return;
-  setMessage('#detail-status', 'Loading basket…');
+  setMessage('#detail-status');
+  $('#detail-skeleton').hidden = same;
   try {
     const detail = await basketDetails(record, state.wallet?.address);
     if (request !== state.detailRequest) return;
     state.basket = detail;
-    renderDetails(detail);
+    renderDetails(detail, !same);
   } catch (error) {
-    if (request === state.detailRequest) setMessage('#detail-status', 'Could not load the basket. ' + error.message);
+    if (request === state.detailRequest) {
+      $('#basket-content').hidden = true;
+      setMessage('#detail-status', 'Could not load the basket. ' + error.message, true);
+    }
+  } finally {
+    if (request === state.detailRequest) $('#detail-skeleton').hidden = true;
   }
 }
 
@@ -424,6 +589,8 @@ function showVaultForm(action) {
   }
   if (!action) return dialog.close();
   $('#vault-action-heading').textContent = action === 'deposit' ? 'Invest' : 'Cash out';
+  renderDepositBalances();
+  renderRedeemEstimate();
   if (!dialog.open) dialog.showModal();
 }
 
@@ -431,10 +598,16 @@ function openBasket(record) {
   if (tabs[state.screen]) state.basketBack = state.screen;
   if (state.selected?.id !== record.id) {
     $('#basket-title').textContent = 'Basket #' + record.id;
+    $('#basket-by').textContent = '';
+    $('#basket-art').innerHTML = cairnArt([]);
+    basketSummary(record).then(({ name }) => {
+      if (state.selected?.id === record.id && !state.basket) $('#basket-title').textContent = name;
+    }).catch(() => {});
     for (const type of ['deposit', 'redeem']) {
       $('#' + type + '-form').reset();
       setMessage('#' + type + '-message');
     }
+    state.depositLead = 'a';
     showVaultForm(null);
   }
   state.selected = record;
@@ -442,75 +615,114 @@ function openBasket(record) {
   return loadDetails();
 }
 
-function basketRow(basket, shares = null) {
+function basketRow(basket, index = 0, position = null) {
   const row = document.createElement('button');
   row.type = 'button';
   row.className = 'row';
+  row.style.setProperty('--i', index);
   const art = cell('span', '');
   art.className = 'row-ic';
   art.innerHTML = cairnArt([]);
   const label = cell('strong', 'Basket #' + basket.id);
+  const mine = basket.creator === state.wallet?.address;
+  const mix = cell('small', mine ? 'Made by you' : 'By ' + shortAddress(basket.creator));
   const main = cell('span', '');
   main.className = 'row-main';
-  main.append(label, cell('small', basket.creator === state.wallet?.address ? 'Made by you' : 'By ' + shortAddress(basket.creator)));
-  const end = cell('span', shares == null ? '' : formatUnits(shares) + ' shares');
+  main.append(label, mix);
+  const end = cell('span', '');
   end.className = 'row-end';
+  if (position) {
+    end.append(cell('strong', displayUnits(position.shares) + ' shares'));
+    if (position.value) end.append(cell('small', displayUsd(position.value)));
+  } else if (mine) {
+    end.append(cell('span', 'Yours'));
+    end.firstChild.className = 'pill';
+  }
   row.append(art, main, end);
-  read(basket.share_token, 'name').then(name => { label.textContent = name; }).catch(() => {});
-  read(basket.vault, 'config').then(config => {
-    const weights = [config.asset_a.weight_bps, config.asset_b.weight_bps];
+  basketSummary(basket).then(({ name, weights, symbols }) => {
+    label.textContent = name;
     art.innerHTML = cairnArt(weights);
-    if (shares == null) end.textContent = weights.map(weight => weight / 100 + '%').join(' / ');
+    mix.textContent = symbols.map((symbol, leg) => symbol + ' ' + weights[leg] / 100 + '%').join(' · ');
   }).catch(() => {});
   row.addEventListener('click', () => openBasket(basket));
   return row;
 }
 
+function renderRegistry() {
+  const { count, baskets } = state.registry;
+  const info = $('#registry-status');
+  $('#basket-list').replaceChildren(...baskets.map((basket, index) => basketRow(basket, index)));
+  info.hidden = Boolean(baskets.length);
+  info.textContent = count ? 'No baskets on this page.' : 'No baskets yet. Create the first one.';
+  $('#pagination').hidden = count <= PAGE_SIZE;
+  $('#prev-page').disabled = state.registry.offset === 0;
+  $('#next-page').disabled = state.registry.offset + PAGE_SIZE >= count;
+  $('#page-label').textContent = (state.registry.offset + 1) + '–' + Math.min(state.registry.offset + PAGE_SIZE, count) + ' of ' + count;
+}
+
 async function refreshRegistry(preferredId) {
   const request = ++state.registryRequest;
   const info = $('#registry-status');
+  const list = $('#basket-list');
   if (preferredId != null) state.offset = basketPage(preferredId, PAGE_SIZE);
-  info.hidden = false;
-  info.textContent = 'Loading baskets…';
+  info.hidden = true;
+  list.setAttribute('aria-busy', 'true');
+  if (state.registry?.offset !== state.offset) list.replaceChildren(...skeletonRows(3));
   try {
-    const { count, baskets } = await listBaskets(state.offset, PAGE_SIZE);
+    const page = await listBaskets(state.offset, PAGE_SIZE);
     if (request !== state.registryRequest) return;
-    $('#basket-list').replaceChildren(...baskets.map(basket => basketRow(basket)));
-    info.hidden = Boolean(baskets.length);
-    info.textContent = count ? 'No baskets on this page.' : 'No baskets yet. Create the first one.';
-    $('#pagination').hidden = count <= PAGE_SIZE;
-    $('#prev-page').disabled = state.offset === 0;
-    $('#next-page').disabled = state.offset + PAGE_SIZE >= count;
-    $('#page-label').textContent = (state.offset + 1) + '–' + Math.min(state.offset + PAGE_SIZE, count) + ' of ' + count;
-    const created = baskets.find(basket => basket.id === preferredId);
+    state.registry = { ...page, offset: state.offset };
+    renderRegistry();
+    const created = page.baskets.find(basket => basket.id === preferredId);
     if (created && state.screen !== 'wallet-view') await openBasket(created);
-  } catch (error) {
-    if (request === state.registryRequest) info.textContent = 'Could not load baskets. Try refreshing.';
+  } catch {
+    if (request !== state.registryRequest) return;
+    for (const row of list.querySelectorAll('.skeleton-row')) row.remove();
+    info.hidden = false;
+    info.textContent = 'Could not load baskets. Try refreshing.';
+  } finally {
+    if (request === state.registryRequest) list.removeAttribute('aria-busy');
   }
 }
 
 async function refreshPortfolio() {
   const request = ++state.portfolioRequest;
   const wallet = state.wallet;
-  $('#portfolio-list').replaceChildren();
+  const list = $('#portfolio-list');
   renderActivity();
-  if (!wallet) return setMessage('#portfolio-status', 'Connect your wallet to see your positions.');
-  setMessage('#portfolio-status', 'Loading your baskets…');
+  setMessage('#portfolio-value');
+  if (!wallet) {
+    list.replaceChildren();
+    return setMessage('#portfolio-status', 'Connect your wallet to see your positions.');
+  }
+  setMessage('#portfolio-status');
+  if (!list.children.length) list.replaceChildren(...skeletonRows(2));
+  list.setAttribute('aria-busy', 'true');
   try {
-    const rows = [];
+    const owned = [];
     for (let offset = 0, count = 1; offset < count; offset += PAGE_SIZE) {
       const page = await listBaskets(offset, PAGE_SIZE);
       count = page.count;
       const balances = await Promise.all(page.baskets.map(basket => basketShares(basket, wallet.address)));
       if (request !== state.portfolioRequest || wallet !== state.wallet) return;
       page.baskets.forEach((basket, index) => {
-        if (basket.creator === wallet.address || balances[index] > 0n) rows.push(basketRow(basket, balances[index]));
+        if (basket.creator === wallet.address || balances[index] > 0n) owned.push({ basket, shares: balances[index] });
       });
     }
-    $('#portfolio-list').replaceChildren(...rows);
-    setMessage('#portfolio-status', rows.length ? '' : 'Your baskets will show up here.');
+    const navs = await Promise.all(owned.map(({ basket, shares }) => shares > 0n ? read(basket.vault, 'nav').catch(() => null) : null));
+    if (request !== state.portfolioRequest || wallet !== state.wallet) return;
+    const values = owned.map(({ shares }, index) => positionValue(shares, navs[index]));
+    list.replaceChildren(...owned.map(({ basket, shares }, index) => basketRow(basket, index, { shares, value: values[index] })));
+    const total = values.reduce((sum, value) => sum + (value ?? 0n), 0n);
+    setMessage('#portfolio-value', total ? 'Basket positions ' + worthText(total).replace('Worth', 'worth') + '.' : '');
+    setMessage('#portfolio-status', owned.length ? '' : 'Your baskets will show up here. Invest in one from Explore, or build your own.');
   } catch {
-    if (request === state.portfolioRequest && wallet === state.wallet) setMessage('#portfolio-status', 'Could not load positions. Try refreshing.');
+    if (request === state.portfolioRequest && wallet === state.wallet) {
+      list.replaceChildren();
+      setMessage('#portfolio-status', 'Could not load positions. Try refreshing.', true);
+    }
+  } finally {
+    if (request === state.portfolioRequest) list.removeAttribute('aria-busy');
   }
 }
 
@@ -526,9 +738,10 @@ function readActivity(owner) {
 function renderActivity() {
   const receipt = readActivity(state.wallet?.address);
   $('#activity-section').hidden = !receipt.length;
-  $('#activity-list').replaceChildren(...receipt.map(item => {
+  $('#activity-list').replaceChildren(...receipt.map((item, index) => {
     const row = cell('a', item.label);
     row.className = 'activity';
+    row.style.setProperty('--i', index);
     row.href = receiptUrl(item.hash);
     row.target = '_blank';
     row.rel = 'noopener noreferrer';
@@ -564,18 +777,21 @@ function draftAssets() {
   return [first, second].map(field => state.assets.find(asset => asset.id === field.value)).filter(Boolean);
 }
 
-function updateAllocation() {
+function updateAllocation(animate = false) {
   const { weight, symbol } = $('#create-form').elements;
   const selected = draftAssets();
   const first = Math.round(Number(weight.value) * 100);
   const weights = selected.length === 2 ? [first, 10000 - first] : selected.map(() => 10000);
-  $('#build-art').innerHTML = cairnArt(weights);
+  $('#build-art').innerHTML = cairnArt(weights, { animate });
   $('#build-total').textContent = selected.length === 2 ? '100% allocated' : 'Choose two assets';
   $('#build-total').classList.toggle('ok', selected.length === 2);
   for (const [index, row] of [...$('#draft-mix').children].entries()) {
     row.querySelector('output').textContent = weights[index] / 100 + '%';
     const slider = row.querySelector('input');
-    if (slider) slider.value = String(weights[index]);
+    if (slider) {
+      slider.value = String(weights[index]);
+      slider.style.setProperty('--fill', Math.min(100, Math.max(0, (weights[index] - 100) / 98)) + '%');
+    }
   }
   symbol.placeholder = selected.length === 2 ? selected.map(asset => asset.symbol).join('').slice(0, 12) : '';
   $('#suggested-symbol').textContent = symbol.value.trim().toUpperCase() || symbol.placeholder;
@@ -585,9 +801,11 @@ function renderDraft() {
   const selected = draftAssets();
   $('#empty-mix').hidden = Boolean(selected.length);
   $('#split-even').hidden = selected.length !== 2;
+  $('#asset-picker-label').textContent = selected.length === 2 ? 'Change assets' : selected.length ? 'Add another asset' : 'Add assets';
   $('#draft-mix').replaceChildren(...selected.map((asset, index) => {
     const row = cell('div', '');
     row.className = 'mrow';
+    row.style.setProperty('--i', index);
     const top = cell('div', '');
     top.className = 'mrow-top';
     const token = cell('span', asset.symbol.slice(0, 2));
@@ -605,8 +823,9 @@ function renderDraft() {
     if (selected.length === 2) {
       const slider = document.createElement('input');
       slider.type = 'range';
-      slider.min = '1';
-      slider.max = '9999';
+      slider.min = '100';
+      slider.max = '9900';
+      slider.step = '100';
       slider.setAttribute('aria-label', 'Weight of ' + asset.symbol);
       slider.addEventListener('input', () => {
         $('#create-form').elements.weight.value = (index === 0 ? Number(slider.value) : 10000 - Number(slider.value)) / 100;
@@ -615,7 +834,7 @@ function renderDraft() {
     }
     return row;
   }));
-  updateAllocation();
+  updateAllocation(true);
   renderControls();
 }
 
@@ -632,15 +851,17 @@ function toggleAsset(asset) {
   renderAssetPicker();
 }
 
-function renderAssetPicker() {
+function renderAssetPicker(animate = false) {
   const query = $('#asset-search').value.trim().toLowerCase();
+  $('#asset-options').classList.toggle('still', !animate);
   const selected = draftAssets().map(item => item.id);
   const assets = state.assets.filter(asset => asset.symbol.toLowerCase().includes(query));
-  setMessage('#asset-picker-message', assets.length ? '' : 'No approved assets match.');
-  $('#asset-options').replaceChildren(...assets.map(asset => {
+  setMessage('#asset-picker-message', assets.length ? '' : state.assets.length ? 'No approved assets match.' : 'Loading approved assets…');
+  $('#asset-options').replaceChildren(...assets.map((asset, index) => {
     const option = cell('button', '');
     option.type = 'button';
     option.className = 'row';
+    option.style.setProperty('--i', index);
     const symbol = cell('span', asset.symbol.slice(0, 2));
     symbol.className = 'token';
     const name = cell('strong', asset.symbol);
@@ -663,9 +884,14 @@ function resetCreateForm() {
   renderDraft();
 }
 
-function showReview(action, description) {
-  state.review = { wallet: state.wallet, action, description };
-  $('#review-summary').textContent = description;
+function showReview(action, summary, rows) {
+  state.review = { wallet: state.wallet, action };
+  $('#review-summary').textContent = summary;
+  $('#review-rows').replaceChildren(...rows.map(([term, value]) => {
+    const row = document.createElement('div');
+    row.append(cell('dt', term), cell('dd', value));
+    return row;
+  }));
   $('#review-wallet').textContent = shortAddress(state.wallet.address) + ' · Stellar Testnet';
   $('#confirm').textContent = state.wallet.kind === 'passkey' ? 'Approve with passkey' : 'Continue to signing';
   $('#review-dialog').showModal();
@@ -690,8 +916,10 @@ function reviewCreate(event) {
     const first = state.assets.find(asset => asset.id === action.first);
     const second = state.assets.find(asset => asset.id === action.second);
     if (!first || !second) throw new Error('Choose two approved Testnet assets.');
-    showReview(action, 'Create ' + action.name + ' (' + action.symbol + ') with ' +
-      action.weightBps / 100 + '% ' + first.symbol + ' and ' + (10_000 - action.weightBps) / 100 + '% ' + second.symbol + '.');
+    showReview(action, 'Create a new basket on Stellar Testnet.', [
+      ['Name', action.name], ['Share symbol', action.symbol],
+      [first.symbol, action.weightBps / 100 + '%'], [second.symbol, (10_000 - action.weightBps) / 100 + '%'],
+    ]);
   } catch (error) {
     setMessage('#create-message', error.message);
   }
@@ -708,11 +936,20 @@ async function reviewVault(event, type) {
   const wallet = state.wallet;
   const values = new FormData(form);
   const action = type === 'deposit'
-    ? { type, basketId: basket.id, a: String(values.get('a')), b: String(values.get('b')) }
-    : { type, basketId: basket.id, shares: String(values.get('shares')) };
+    ? { type, basketId: basket.id, a: String(values.get('a')).trim(), b: String(values.get('b')).trim() }
+    : { type, basketId: basket.id, shares: String(values.get('shares')).trim() };
+  const submit = form.querySelector('[type="submit"]');
   setBusy(true);
+  pending(submit, true);
   setMessage('#' + type + '-message');
   try {
+    if (type === 'deposit') {
+      const lead = state.depositLead;
+      Object.assign(action, balancedDeposit(basket, lead, action[lead]));
+      form.elements.a.value = action.a;
+      form.elements.b.value = action.b;
+      requireHoldings(basket, action);
+    }
     if (type === 'redeem' && BigInt(basket.shares) < toBaseUnits(action.shares)) {
       throw new Error('Your wallet does not hold enough shares.');
     }
@@ -720,17 +957,22 @@ async function reviewVault(event, type) {
     if (wallet !== state.wallet || basket.id !== state.basket?.id || state.screen !== 'basket-panel' ||
       $('#' + type + '-form').hidden) return;
     const [a, b] = basket.assets;
-    const description = type === 'deposit'
-      ? 'Deposit ' + action.a + ' ' + a.symbol + ' and ' + action.b + ' ' + b.symbol + ' into ' + basket.name +
-        '.\nReceive at least ' + formatUnits(quote.minShares) + ' ' + basket.symbol + ' shares.'
-      : 'Redeem ' + action.shares + ' ' + basket.symbol + ' shares.\nReceive at least ' +
-        formatUnits(quote.minA, a.decimals) + ' ' + a.symbol + ' and ' + formatUnits(quote.minB, b.decimals) + ' ' + b.symbol + '.';
+    const [summary, rows] = type === 'deposit'
+      ? ['Invest in ' + basket.name + '.', [
+        ['You deposit', action.a + ' ' + a.symbol], ['', action.b + ' ' + b.symbol],
+        ['You receive at least', formatUnits(quote.minShares) + ' ' + basket.symbol],
+      ]]
+      : ['Cash out of ' + basket.name + '.', [
+        ['You redeem', action.shares + ' ' + basket.symbol],
+        ['You receive at least', formatUnits(quote.minA, a.decimals) + ' ' + a.symbol], ['', formatUnits(quote.minB, b.decimals) + ' ' + b.symbol],
+      ]];
     $('#vault-action-dialog').close();
-    showReview({ ...action, ...quote }, description);
+    showReview({ ...action, ...quote }, summary, rows);
   } catch (error) {
     if (wallet === state.wallet && basket.id === state.basket?.id) setMessage('#' + type + '-message', error.message);
   } finally {
     setBusy(false);
+    pending(submit, false);
   }
 }
 
@@ -765,7 +1007,7 @@ async function checkTransaction() {
       unavailable: 'This transaction is outside the RPC history. Check the receipt and your balances before repeating it.',
       failed: 'Testnet recorded this transaction as failed.',
     };
-    notice(failures[result.status], hash, true);
+    notice(failures[result.status], hash, 'error');
     return;
   }
   if (action?.type === 'create') {
@@ -785,7 +1027,7 @@ async function checkTransaction() {
     }
     renderActivity();
   }
-  notice(messages[action?.type] ?? 'Transaction confirmed on Stellar Testnet.', hash);
+  notice(messages[action?.type] ?? 'Transaction confirmed on Stellar Testnet.', hash, 'success');
   if (action?.type === 'create' || !action) await refreshRegistry(result.value?.id);
   else if (state.selected?.id === action.basketId) {
     $('#' + action.type + '-form').reset();
@@ -878,7 +1120,7 @@ async function confirm() {
     if (state.wallet !== wallet) throw new Error('The connected wallet changed. Review the transaction again.');
     await sendSigned(signedTransaction(unsigned, signedXdr, wallet.address), action);
   } catch (error) {
-    notice(error.message, state.tracking?.hash, true);
+    notice(error.message, state.tracking?.hash, 'error');
   } finally {
     setBusy(false);
   }
@@ -889,16 +1131,19 @@ async function receiveSignature(event) {
   const signing = state.signing;
   if (state.busy || state.tracking || !signing || signing.wallet !== state.wallet) return;
   const xdr = event.currentTarget.elements.xdr.value.trim();
+  const submit = event.currentTarget.querySelector('[type="submit"]');
   setBusy(true);
+  pending(submit, true);
   try {
     const signed = signedTransaction(signing.unsigned, xdr, signing.wallet.address);
     $('#sign-dialog').close();
     await sendSigned(signed, signing.action);
   } catch (error) {
-    if ($('#sign-dialog').open) setMessage('#sign-message', error.message);
-    else notice(error.message, state.tracking?.hash, true);
+    if ($('#sign-dialog').open) setMessage('#sign-message', error.message, true);
+    else notice(error.message, state.tracking?.hash, 'error');
   } finally {
     setBusy(false);
+    pending(submit, false);
   }
 }
 
@@ -929,7 +1174,7 @@ async function resumeConfirmation() {
   try {
     await checkTransaction();
   } catch (error) {
-    notice(error.message, state.tracking?.hash, true);
+    notice(error.message, state.tracking?.hash, 'error');
   } finally {
     setBusy(false);
   }
@@ -948,7 +1193,11 @@ for (const id of ['ready-explore', 'welcome-explore']) {
   $('#' + id).addEventListener('click', () => showScreen('baskets-view'));
 }
 $('#profile-open').addEventListener('click', () => showWallet());
-$('#portfolio-refresh').addEventListener('click', () => Promise.all([refreshPortfolio(), refreshBalances()]));
+$('#portfolio-refresh').addEventListener('click', event =>
+  spinWhile(event.currentTarget, Promise.all([refreshPortfolio(), refreshBalances()])));
+// Stay on the basket after connecting so the position appears in place.
+$('#position-connect').addEventListener('click', () => openWallet(() => {}));
+$('#notice-close').addEventListener('click', hideNotice);
 $('#close-profile').addEventListener('click', () => showScreen(state.walletBack));
 $('#wallet-connect').addEventListener('click', () => openWallet());
 $('#close-wallet').addEventListener('click', () => $('#wallet-dialog').close());
@@ -976,8 +1225,8 @@ $('#copy-basket').addEventListener('click', () => {
   renderDraft();
   showScreen('create-panel');
 });
-$('#refresh').addEventListener('click', () => Promise.all([refreshRegistry(), loadAssets()]));
-$('#refresh-balances').addEventListener('click', refreshBalances);
+$('#refresh').addEventListener('click', event => spinWhile(event.currentTarget, Promise.all([refreshRegistry(), loadAssets()])));
+$('#refresh-balances').addEventListener('click', event => spinWhile(event.currentTarget, refreshBalances()));
 $('#prev-page').addEventListener('click', () => { state.offset -= PAGE_SIZE; refreshRegistry(null); });
 $('#next-page').addEventListener('click', () => { state.offset += PAGE_SIZE; refreshRegistry(null); });
 $('#create-form').addEventListener('input', () => {
@@ -986,10 +1235,10 @@ $('#create-form').addEventListener('input', () => {
 });
 $('#open-asset-picker').addEventListener('click', () => {
   $('#asset-search').value = '';
-  renderAssetPicker();
+  renderAssetPicker(true);
   $('#asset-picker').showModal();
 });
-$('#asset-search').addEventListener('input', renderAssetPicker);
+$('#asset-search').addEventListener('input', () => renderAssetPicker());
 $('#close-asset-picker').addEventListener('click', () => $('#asset-picker').close());
 $('#split-even').addEventListener('click', () => {
   $('#create-form').elements.weight.value = '50';
@@ -998,15 +1247,20 @@ $('#split-even').addEventListener('click', () => {
 $('#create-form').addEventListener('submit', reviewCreate);
 for (const type of ['deposit', 'redeem']) {
   $('#open-' + type).addEventListener('click', () => showVaultForm(type));
-  $('#' + type + '-form').addEventListener('input', () => setMessage('#' + type + '-message'));
   $('#' + type + '-form').addEventListener('submit', event => reviewVault(event, type));
 }
+for (const leg of ['a', 'b']) $('#deposit-form').elements[leg].addEventListener('input', () => matchDeposit(leg));
+$('#redeem-form').addEventListener('input', () => {
+  setMessage('#redeem-message');
+  renderRedeemEstimate();
+});
 $('#close-vault-action').addEventListener('click', () => showVaultForm(null));
 for (const button of document.querySelectorAll('[data-redeem]')) {
   button.addEventListener('click', () => {
     const shares = state.basket?.shares;
     if (shares > 0n) $('#redeem-form').elements.shares.value = formatUnits(shares * BigInt(button.dataset.redeem) / 100n);
     setMessage('#redeem-message');
+    renderRedeemEstimate();
   });
 }
 $('#use-opening-deposit').addEventListener('click', () => {
@@ -1015,6 +1269,7 @@ $('#use-opening-deposit').addEventListener('click', () => {
   const { a, b } = $('#deposit-form').elements;
   a.value = amounts.a;
   b.value = amounts.b;
+  state.depositLead = 'a';
   setMessage('#deposit-message');
 });
 $('#cancel-review').addEventListener('click', () => {
@@ -1032,27 +1287,59 @@ $('#close-sign').addEventListener('click', () => $('#sign-dialog').close());
 $('#sign-dialog').addEventListener('close', () => { state.signing = null; $('#signed-form').reset(); });
 $('#copy-xdr').addEventListener('click', copyUnsigned);
 $('#signed-form').addEventListener('submit', receiveSignature);
+$('#signed-form').addEventListener('input', () => setMessage('#sign-message'));
+for (const dialog of document.querySelectorAll('dialog')) {
+  // Tapping the dimmed backdrop closes a sheet, as long as the press also started there.
+  let fromBackdrop = false;
+  const outside = event => {
+    const box = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom);
+  };
+  dialog.addEventListener('pointerdown', event => { fromBackdrop = outside(event); });
+  dialog.addEventListener('click', event => {
+    if (fromBackdrop && outside(event)) dialog.close();
+    fromBackdrop = false;
+  });
+}
 $('#check-tx').addEventListener('click', resumeConfirmation);
 
 updateWallet();
 for (const element of document.querySelectorAll('[data-icon]')) {
   element.insertAdjacentHTML('afterbegin', icons[element.dataset.icon]);
 }
-$('#welcome-art').innerHTML = cairnArt([50, 30, 16], true);
-$('#feature-art').innerHTML = cairnArt([34, 24, 18, 14, 10]);
+$('#welcome-art').innerHTML = cairnArt([50, 30, 16], { monochrome: true, animate: true });
+$('#feature-art').innerHTML = cairnArt([34, 24, 18, 14, 10], { animate: true });
 renderDraft();
 void restoreVarialMobile();
 $('#wallet-asset-list').replaceChildren(...Object.entries(testnetDeployment.assets).map(([symbol, { issuer, funding }]) => {
   const asset = document.createElement('li');
-  asset.append(cell('strong', symbol));
-  if (issuer) asset.append(cell('code', issuer));
+  const head = cell('div', '');
+  head.className = 'token-head';
+  head.append(cell('strong', symbol));
   if (funding) {
     const link = cell('a', funding.label + ' ↗');
     link.href = funding.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.setAttribute('aria-label', 'Get ' + symbol + ' from the ' + funding.label);
-    asset.append(link);
+    head.append(link);
+  } else {
+    head.append(cell('small', 'Developer test asset'));
+  }
+  asset.append(head);
+  if (issuer) {
+    const row = cell('div', '');
+    row.className = 'issuer';
+    const copy = cell('button', 'Copy');
+    copy.type = 'button';
+    copy.className = 'link';
+    copy.setAttribute('aria-label', 'Copy the ' + symbol + ' issuer address');
+    copy.addEventListener('click', () => copyText(issuer, copy));
+    row.append(cell('small', 'Issuer'), cell('code', issuer), copy);
+    asset.append(row);
+  } else {
+    asset.append(cell('small', 'Native Stellar asset. No trustline needed.'));
   }
   return asset;
 }));

@@ -17,18 +17,23 @@
     <radialGradient id="stone-shadow"><stop stop-color="#3A3427"/><stop offset="1" stop-color="#07080A" stop-opacity="0"/></radialGradient>
     <linearGradient id="stone-gloss" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient>
   </defs></svg>
-  <header class="desktop-brand"><a href="/"><img src="/favicon.svg" alt="" width="26" height="26"> Cairn</a><span>Stellar Testnet</span></header>
+  <header class="desktop-brand">
+    <a href="/"><img src="/favicon.svg" alt="" width="26" height="26"> Cairn</a><span>Stellar Testnet</span>
+    <a class="site-link" href="https://cairnfinance.xyz/" target="_blank" rel="noopener noreferrer">cairnfinance.xyz ↗</a>
+  </header>
   <div class="device">
     <div class="app">
-      <main id="view">
-        <div id="notice" class="notice" tabindex="-1" role="status" hidden>
+      <div id="notice" class="notice" tabindex="-1" role="status" hidden>
+        <div class="notice-body">
           <p id="notice-text"></p>
           <div class="receipt-actions">
             <button id="check-tx" class="link" hidden>Check transaction</button>
             <a id="receipt-link" target="_blank" rel="noopener noreferrer" hidden>View Testnet receipt ↗</a>
           </div>
         </div>
-
+        <button id="notice-close" class="icon-btn notice-x" aria-label="Dismiss message" data-icon="close"></button>
+      </div>
+      <main id="view">
         <section id="welcome-view" class="welcome screen" aria-labelledby="welcome-title">
           <div id="welcome-art" class="wl-art"></div>
           <h1 id="welcome-title" tabindex="-1">Build your own fund.</h1>
@@ -55,13 +60,13 @@
           </div>
           <div class="stack">
             <button id="ready-fund" class="btn gold block">Add money</button>
-            <button id="ready-explore" class="btn block">Explore first</button>
+            <button id="ready-explore" class="btn block">Explore baskets</button>
           </div>
         </section>
 
         <section id="baskets-view" class="screen" aria-labelledby="registry-heading" hidden>
           <header class="head"><h1 id="registry-heading" tabindex="-1">Explore</h1><div class="head-r">
-            <button id="explore-fund" class="chip">Add money</button><button id="open-wallet" class="chip badge">Testnet</button>
+            <button id="explore-fund" class="chip">Add money</button><button id="open-wallet" class="chip badge" data-icon="wallet"><span id="open-wallet-label">Connect</span></button>
           </div></header>
           <section class="feature">
             <div id="feature-art"></div>
@@ -70,10 +75,10 @@
           </section>
           <p id="asset-status" class="fine" role="status" hidden></p>
           <section class="group">
-            <div class="section-head"><h2>From the community</h2><button id="refresh" class="link">Refresh</button></div>
+            <div class="section-head"><h2>From the community</h2><button id="refresh" class="link" data-icon="refresh">Refresh</button></div>
             <p id="registry-status" class="fine" role="status">Loading baskets…</p>
-            <div id="basket-list"></div>
-            <div id="pagination" class="section-head" hidden>
+            <div id="basket-list" class="list"></div>
+            <div id="pagination" class="section-head pager" hidden>
               <button id="prev-page" class="link">Previous</button><span id="page-label" class="fine"></span><button id="next-page" class="link">Next</button>
             </div>
           </section>
@@ -92,7 +97,7 @@
             <p id="empty-mix" class="empty-mix">Each asset becomes a stone in your cairn, sized by its weight.</p>
             <div id="draft-mix" class="mix"></div>
             <div class="mix-actions">
-              <button id="open-asset-picker" type="button" class="btn sm" data-icon="plus">Add assets</button>
+              <button id="open-asset-picker" type="button" class="btn sm" data-icon="plus"><span id="asset-picker-label">Add assets</span></button>
               <button id="split-even" type="button" class="link" hidden>Split evenly</button>
             </div>
             <details class="symbol-option"><summary>Share symbol <span id="suggested-symbol" class="muted"></span></summary>
@@ -105,13 +110,14 @@
         </section>
 
         <section id="portfolio-view" class="screen" aria-labelledby="portfolio-heading" hidden>
-          <header class="head"><h1 id="portfolio-heading" tabindex="-1">Portfolio</h1><button id="profile-open" class="chip badge">Wallet</button></header>
+          <header class="head"><h1 id="portfolio-heading" tabindex="-1">Portfolio</h1><button id="profile-open" class="chip badge" data-icon="wallet">Wallet</button></header>
           <div class="label">Testnet USDC in your wallet</div>
           <div id="portfolio-cash" class="big">—</div>
+          <p id="portfolio-value" class="fine" hidden></p>
           <section class="group">
-            <div class="section-head"><h2>Your baskets</h2><button id="portfolio-refresh" class="link">Refresh</button></div>
+            <div class="section-head"><h2>Your baskets</h2><button id="portfolio-refresh" class="link" data-icon="refresh">Refresh</button></div>
             <p id="portfolio-status" class="fine" role="status">Connect your wallet to see your positions.</p>
-            <div id="portfolio-list"></div>
+            <div id="portfolio-list" class="list"></div>
           </section>
           <section class="cashbox"><div><h2>Cash</h2><p class="fine">Fund your Testnet wallet.</p></div><button id="portfolio-fund" class="btn sm">Add money</button></section>
           <section id="activity-section" class="group" hidden><h2>Recent activity on this device</h2><div id="activity-list"></div></section>
@@ -119,16 +125,21 @@
 
         <section id="basket-panel" class="screen" aria-labelledby="basket-title" hidden>
           <header class="bar"><button id="close-basket" class="icon-btn" aria-label="Back" data-icon="back"></button></header>
-          <section class="b-hero"><div id="basket-art"></div><div><h1 id="basket-title" tabindex="-1">Basket</h1><p id="basket-by" class="b-by"></p></div></section>
+          <section class="b-hero"><div id="basket-art" class="b-art"></div><div><h1 id="basket-title" tabindex="-1">Basket</h1><p id="basket-by" class="b-by"></p></div></section>
           <p id="detail-status" class="fine" role="status"></p>
+          <div id="detail-skeleton" class="skeleton-block" aria-hidden="true" hidden><i></i><i></i><i></i></div>
           <div id="basket-content" hidden>
-            <p class="label">Testnet value per share</p>
+            <p class="label">Value per share</p>
             <div id="share-value" class="big">—</div>
-            <p class="fine">Based on the basket’s fixed Testnet prices.</p>
-            <section class="card"><span class="label">Your position</span><div class="pos-val"><strong id="shares">—</strong> <span id="share-symbol"></span></div></section>
-            <section class="card"><h2>What’s inside</h2><progress id="basket-split" max="10000" aria-hidden="true"></progress><ul id="assets" class="asset-list"></ul></section>
+            <p id="share-note" class="fine">Based on the basket’s fixed Testnet prices.</p>
+            <section class="card position"><span class="label">Your position</span>
+              <div class="pos-val"><strong id="shares">—</strong> <span id="share-symbol"></span></div>
+              <p id="position-value" class="fine" hidden></p>
+              <button id="position-connect" class="link" hidden>Connect a wallet to see your position</button>
+            </section>
+            <section class="card"><h2>What’s inside</h2><div id="basket-split" class="split" aria-hidden="true"><i></i></div><ul id="assets" class="asset-list"></ul></section>
             <dl class="facts"><div><dt>Basket</dt><dd id="basket-id"></dd></div><div><dt>Total shares</dt><dd id="supply"></dd></div>
-              <div><dt>Vault contract</dt><dd id="basket-vault" class="address"></dd></div></dl>
+              <div><dt>Vault contract</dt><dd><span id="basket-vault" class="address"></span><a id="vault-link" class="ext" target="_blank" rel="noopener noreferrer">View on Stellar Expert ↗</a></dd></div></dl>
           </div>
         </section>
 
@@ -142,10 +153,10 @@
           <div id="connected-wallet" class="card stack" hidden>
             <div class="section-head"><h2>Connected wallet</h2><button id="disconnect" class="link">Disconnect</button></div>
             <p id="connected-name" class="fine"></p><span id="connected-address" class="address"></span>
-            <button id="copy-address" class="btn sm">Copy address</button><p id="copy-address-message" class="fine" role="status" hidden></p>
+            <button id="copy-address" class="btn sm" data-icon="copy">Copy address</button><p id="copy-address-message" class="fine" role="status" hidden></p>
           </div>
           <section id="holdings" class="card" aria-labelledby="balances-heading" hidden>
-            <div class="section-head"><h2 id="balances-heading">Balances</h2><button id="refresh-balances" class="link" aria-label="Refresh wallet balances">Refresh</button></div>
+            <div class="section-head"><h2 id="balances-heading">Balances</h2><button id="refresh-balances" class="link" aria-label="Refresh wallet balances" data-icon="refresh">Refresh</button></div>
             <p id="wallet-balance-status" class="fine" role="status"></p><dl id="wallet-balances" class="facts" hidden></dl>
           </section>
           <details id="wallet-asset-help" class="card"><summary>Get Testnet tokens</summary>
@@ -170,7 +181,7 @@
   <dialog id="asset-picker" aria-labelledby="asset-picker-heading">
     <div class="section-head"><h2 id="asset-picker-heading">Add assets</h2><button id="close-asset-picker" class="link">Done</button></div>
     <label class="search" data-icon="search"><span class="sr">Search assets</span><input id="asset-search" type="search" placeholder="Search assets" autocomplete="off"></label>
-    <p id="asset-picker-message" class="fine" role="status"></p><div id="asset-options"></div>
+    <p id="asset-picker-message" class="fine" role="status"></p><div id="asset-options" class="list"></div>
   </dialog>
 
   <dialog id="vault-action-dialog" aria-labelledby="vault-action-heading">
@@ -178,18 +189,19 @@
     <p id="vault-action-basket" class="fine"></p>
     <form id="deposit-form" class="stack" hidden>
       <div id="opening-deposit" class="opening" hidden><p id="opening-amounts" class="fine"></p><button id="use-opening-deposit" type="button" class="link">Use minimum amounts</button></div>
-      <label><span id="deposit-a-label">First asset amount</span><input name="a" inputmode="decimal" autocomplete="off" required></label>
-      <label><span id="deposit-b-label">Second asset amount</span><input name="b" inputmode="decimal" autocomplete="off" required></label>
+      <label><span class="lbl-row"><span id="deposit-a-label">First asset amount</span><span id="deposit-a-balance" class="bal" hidden></span></span><input name="a" inputmode="decimal" autocomplete="off" required></label>
+      <label><span class="lbl-row"><span id="deposit-b-label">Second asset amount</span><span id="deposit-b-balance" class="bal" hidden></span></span><input name="b" inputmode="decimal" autocomplete="off" required></label>
+      <p id="deposit-hint" class="fine">Type either amount and Cairn fills in the other to match the basket’s ratio.</p>
       <p id="xlm-deposit-note" class="fine" hidden>Leave enough XLM for your Stellar reserve and fees.</p>
       <p id="deposit-message" class="err" role="status" hidden></p>
       <button type="submit" class="btn gold block requires-wallet">Review investment</button>
     </form>
     <form id="redeem-form" class="stack" hidden>
-      <label>Shares to redeem<input name="shares" inputmode="decimal" autocomplete="off" required></label>
+      <label><span class="lbl-row"><span>Shares to redeem</span><span id="redeem-holding" class="bal"></span></span><input name="shares" inputmode="decimal" autocomplete="off" required></label>
       <div class="chips" aria-label="Share amount">
         <button type="button" data-redeem="25">25%</button><button type="button" data-redeem="50">50%</button><button type="button" data-redeem="100">Max</button>
       </div>
-      <p class="fine">Receive both assets from the basket.</p>
+      <p id="redeem-estimate" class="fine">Receive both assets from the basket.</p>
       <p id="redeem-message" class="err" role="status" hidden></p>
       <button type="submit" class="btn gold block requires-wallet">Review cash out</button>
     </form>
@@ -208,7 +220,7 @@
         <p class="muted">View balances with your address and sign transactions separately.</p>
         <form id="external-wallet-form" class="stack">
           <label>Stellar Testnet public address
-            <input name="address" minlength="56" maxlength="56" required autocomplete="off" autocapitalize="off" spellcheck="false">
+            <input name="address" minlength="56" maxlength="56" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="G…">
           </label>
           <button type="submit" class="btn">Connect address</button>
         </form>
@@ -219,7 +231,8 @@
 
   <dialog id="review-dialog" aria-labelledby="review-heading">
     <div class="section-head"><h2 id="review-heading">Review transaction</h2><button id="cancel-review" class="text-btn">Cancel</button></div>
-    <p id="review-summary"></p>
+    <p id="review-summary" class="review-lead"></p>
+    <dl id="review-rows" class="facts review-rows"></dl>
     <p id="review-wallet" class="muted"></p>
     <button id="confirm" class="btn primary">Continue to signing</button>
   </dialog>
@@ -237,7 +250,7 @@
     <div class="stack">
       <p class="muted">Copy the transaction, sign it in Stellar Lab or your wallet, then paste it back here.</p>
       <div class="fields">
-        <button id="copy-xdr" class="btn">Copy transaction</button>
+        <button id="copy-xdr" class="btn" data-icon="copy">Copy transaction</button>
         <a class="btn" href="https://lab.stellar.org/transaction/import" target="_blank" rel="noopener noreferrer">Open Stellar Lab ↗</a>
       </div>
       <details id="unsigned-details" class="disclosure">

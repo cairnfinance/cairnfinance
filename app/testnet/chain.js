@@ -45,7 +45,29 @@ export function formatUnits(value, decimals = 7) {
   return (signed < 0n ? '-' : '') + (amount / scale) + (fraction ? '.' + fraction : '');
 }
 
-export function minimumOpeningDeposit({ asset_a: a, asset_b: b }) {
+// Rounds down for display: amounts of one or more keep `places` decimals, smaller amounts keep full precision.
+export function displayUnits(value, decimals = 7, places = 2) {
+  if (value == null) return '—';
+  const [whole, fraction = ''] = formatUnits(value, decimals).split('.');
+  const digits = whole.replace('-', '');
+  const kept = digits === '0' ? fraction : fraction.slice(0, places).replace(/0+$/, '');
+  return (whole.startsWith('-') ? '-' : '') + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (kept ? '.' + kept : '');
+}
+
+// Formats a seven-decimal USD accounting amount.
+export function displayUsd(value) {
+  if (value == null) return '—';
+  const amount = BigInt(value);
+  if (amount > 0n && amount < 100_000n) return '< $0.01';
+  const [whole, fraction = ''] = displayUnits(amount, 7, 2).split('.');
+  return '$' + whole + '.' + fraction.padEnd(2, '0');
+}
+
+export function positionValue(shares, nav) {
+  return shares == null || !nav ? null : BigInt(shares) * BigInt(nav.share_price) / 10_000_000n;
+}
+
+function openingSteps({ asset_a: a, asset_b: b }) {
   const scaleA = scaleFor(a.decimals);
   const scaleB = scaleFor(b.decimals);
   const valueA = BigInt(a.price) * scaleB;
@@ -60,8 +82,39 @@ export function minimumOpeningDeposit({ asset_a: a, asset_b: b }) {
   const stepA = weightedB / divisor;
   const stepB = weightedA / divisor;
   const pairValue = stepA * valueA + stepB * valueB;
-  const pairs = (scaleA * scaleB - 1n) / pairValue + 1n;
-  return { a: formatUnits(stepA * pairs, a.decimals), b: formatUnits(stepB * pairs, b.decimals) };
+  return { stepA, stepB, pairs: (scaleA * scaleB - 1n) / pairValue + 1n };
+}
+
+export function minimumOpeningDeposit(config) {
+  const { stepA, stepB, pairs } = openingSteps(config);
+  return { a: formatUnits(stepA * pairs, config.asset_a.decimals), b: formatUnits(stepB * pairs, config.asset_b.decimals) };
+}
+
+// Returns the deposit closest to `value` of the `lead` asset that the vault accepts.
+export function balancedDeposit({ config, reserves, supply, assets = [] }, lead, value) {
+  const decimals = { a: config.asset_a.decimals, b: config.asset_b.decimals };
+  const amount = toBaseUnits(value, decimals[lead]);
+  let a;
+  let b;
+  if (BigInt(supply) > 0n) {
+    const reserveA = BigInt(reserves.a);
+    const reserveB = BigInt(reserves.b);
+    if (reserveA <= 0n || reserveB <= 0n) throw new Error('This basket has no reserves to match.');
+    // Rounding the first asset up keeps the second at or just above the amount typed.
+    a = lead === 'a' ? amount : (amount * reserveA + reserveB - 1n) / reserveB;
+    b = a * reserveB / reserveA;
+  } else {
+    const { stepA, stepB, pairs: minimum } = openingSteps(config);
+    const pairs = lead === 'a' ? amount / stepA : amount / stepB;
+    if (pairs < minimum) {
+      const least = minimumOpeningDeposit(config);
+      const [symbolA = '', symbolB = ''] = assets.map(asset => ' ' + asset.symbol);
+      throw new Error('The first deposit needs at least ' + least.a + symbolA + ' and ' + least.b + symbolB + '.');
+    }
+    [a, b] = [pairs * stepA, pairs * stepB];
+  }
+  if (a <= 0n || b <= 0n) throw new Error('This amount is too small for the basket’s ratio.');
+  return { a: formatUnits(a, decimals.a), b: formatUnits(b, decimals.b) };
 }
 
 function parseMinimum(value, allowZero = false) {
@@ -122,10 +175,36 @@ const factoryErrors = {
   4: 'One of the test assets is no longer approved for new baskets.',
 };
 
-function simulationError(method, message) {
+const assetErrors = {
+  6: () => 'This wallet account was not found on Stellar Testnet.',
+  10: symbol => 'This wallet does not hold enough ' + symbol + '. Add more ' + symbol + ' and try again.',
+  11: symbol => symbol + ' is not authorized for this wallet.',
+  13: symbol => 'Add a ' + symbol + ' trustline to this wallet first. Open Wallet, then Get Testnet tokens.',
+};
+const assetSymbols = new Map(ASSET_CATALOG.map(([symbol, { contract }]) => [contract, symbol]));
+
+// Token transfers fail inside the asset contract, whose error codes overlap with Cairn's contract codes.
+function failedAsset(events = []) {
+  try {
+    for (const { event } of events) {
+      const topic = event?.body?.v0?.topics?.[0];
+      if (!topic || scValToNative(topic) !== 'error') continue;
+      const id = event.contractId?.value ?? event.contractId;
+      return assetSymbols.get(StrKey.encodeContract(id)) ?? null;
+    }
+  } catch {
+    // Older event formats fall back to the contract error code alone.
+  }
+  return null;
+}
+
+function simulationError(method, simulation) {
+  const message = String(simulation?.error ?? simulation ?? '');
   const code = /Error\(Contract,\s*#(\d+)\)/.exec(message)?.[1];
+  const asset = code && failedAsset(simulation?.events);
+  if (asset && assetErrors[code]) return new Error(assetErrors[code](asset));
   const errors = method === 'create_basket' ? factoryErrors : vaultErrors;
-  if (errors[code]) return new Error(errors[code]);
+  if (!asset && errors[code]) return new Error(errors[code]);
   if (/insufficient|balance|trustline/i.test(message)) {
     return new Error('Check this wallet’s test-asset balances, trustlines, and test XLM for fees.');
   }
@@ -135,7 +214,7 @@ function simulationError(method, message) {
 export async function read(contract, method, parameters = []) {
   const tx = transaction(new Account(READ_ACCOUNT, '0'), contract, method, parameters);
   const simulation = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(simulation)) throw simulationError(method, simulation.error);
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError(method, simulation);
   if (!simulation.result) throw new Error('Stellar Testnet did not return a contract value.');
   return scValToNative(simulation.result.retval);
 }
@@ -173,6 +252,25 @@ export async function basketDetails(basket, owner) {
   ]);
   const assets = await Promise.all([assetMetadata(config.asset_a.token), assetMetadata(config.asset_b.token)]);
   return { ...basket, name, symbol, config, assets, reserves, supply, shares, nav };
+}
+
+const summaries = new Map();
+
+// Names, weights and assets never change after creation, so list rows can reuse them.
+export function basketSummary(basket) {
+  if (!summaries.has(basket.vault)) {
+    const request = Promise.all([read(basket.share_token, 'name'), read(basket.vault, 'config')])
+      .then(async ([name, config]) => {
+        const assets = await Promise.all([assetMetadata(config.asset_a.token), assetMetadata(config.asset_b.token)]);
+        return { name, weights: [config.asset_a.weight_bps, config.asset_b.weight_bps], symbols: assets.map(asset => asset.symbol) };
+      })
+      .catch(error => {
+        summaries.delete(basket.vault);
+        throw error;
+      });
+    summaries.set(basket.vault, request);
+  }
+  return summaries.get(basket.vault);
 }
 
 function assetMetadata(id) {
@@ -333,7 +431,7 @@ export async function prepareAction(action, owner, feePayer = owner) {
   const tx = transaction(source, contract, method, parameters);
   if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, tx.fee);
   const simulation = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(simulation)) throw simulationError(method, simulation.error);
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError(method, simulation);
   const unsigned = rpc.assembleTransaction(tx, simulation).build();
   if (account) requireXlmDepositBudget(account, ledger.headerXdr.baseReserve, xlmAmount, unsigned.fee);
   return unsigned;
@@ -347,7 +445,7 @@ export async function prepareWalletDeployment(feeKey, artifacts) {
     .addOperation(Operation.invokeHostFunction({ func, auth }))
     .setTimeout(TRANSACTION_LIFETIME).build();
   const simulation = await server.simulateTransaction(raw, undefined, 'enforce');
-  if (rpc.Api.isSimulationError(simulation)) throw simulationError('deploy_wallet', simulation.error);
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError('deploy_wallet', simulation);
   const signed = rpc.assembleTransaction(raw, simulation).build();
   signed.sign(feeKey);
   return signed;
@@ -371,7 +469,7 @@ export async function authorizeSmartAction(unsigned, owner, feeKey, signEntry) {
     .setTimebounds(Number(unsigned.timeBounds.minTime), Number(unsigned.timeBounds.maxTime))
     .addOperation(Operation.invokeHostFunction({ func: operation.func, auth: [authorized] })).build();
   const simulation = await server.simulateTransaction(raw, undefined, 'enforce');
-  if (rpc.Api.isSimulationError(simulation)) throw simulationError('authorize', simulation.error);
+  if (rpc.Api.isSimulationError(simulation)) throw simulationError('authorize', simulation);
   const signed = rpc.assembleTransaction(raw, simulation).build();
   signed.sign(feeKey);
   return signed;

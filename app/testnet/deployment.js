@@ -5,6 +5,7 @@ export const testnetDeployment = Object.freeze({
   factory: 'CAXF34REOUZ6JTF7M2XQEVCDO2B4ERRFIHLCTMWU6GXXWFY32LTSZLWP',
   rpcUrl: 'https://soroban-testnet.stellar.org',
   receiptBase: 'https://horizon-testnet.stellar.org/transactions/',
+  explorerBase: 'https://stellar.expert/explorer/testnet/',
   passkey: Object.freeze({
     accountWasmHash: 'c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1',
     webauthnVerifierAddress: 'CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F',

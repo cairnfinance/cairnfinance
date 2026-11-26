@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Account, Address, Asset, Contract, Keypair, Operation, TransactionBuilder, rpc, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Asset, Contract, Keypair, Operation, StrKey, TransactionBuilder, rpc, xdr } from '@stellar/stellar-sdk';
 import {
-  PASSPHRASE, authorizeSmartAction, basketPage, formatUnits, minimumOpeningDeposit, requireXlmDepositBudget, signedTransaction, toBaseUnits,
-  transactionHash, validateCreation, walletBalances,
+  PASSPHRASE, authorizeSmartAction, balancedDeposit, basketPage, displayUnits, displayUsd, formatUnits, minimumOpeningDeposit,
+  positionValue, read, requireXlmDepositBudget, signedTransaction, toBaseUnits, transactionHash, validateCreation, walletBalances,
 } from './chain.js';
 import { testnetDeployment } from './deployment.js';
 
@@ -71,6 +71,58 @@ test('the minimum opening deposit uses the exact ratio and issues at least one s
   });
   const lowValue = { price: 1n, decimals: 7, weight_bps: 5000 };
   assert.deepEqual(minimumOpeningDeposit({ asset_a: lowValue, asset_b: lowValue }), { a: '0.5', b: '0.5' });
+});
+
+test('deposits follow the opening ratio, then the vault reserves', () => {
+  const usdc = { price: 10_000_000n, decimals: 7, weight_bps: 5000 };
+  const eurc = { price: 10_963_000n, decimals: 7, weight_bps: 5000 };
+  const empty = { config: { asset_a: usdc, asset_b: eurc }, reserves: { a: 0n, b: 0n }, supply: 0n,
+    assets: [{ symbol: 'USDC' }, { symbol: 'EURC' }] };
+  assert.deepEqual(balancedDeposit(empty, 'a', '1'), { a: '0.9998256', b: '0.912' });
+  assert.deepEqual(balancedDeposit(empty, 'b', '0.912'), { a: '0.9998256', b: '0.912' });
+  assert.deepEqual(balancedDeposit(empty, 'a', minimumOpeningDeposit(empty.config).a), minimumOpeningDeposit(empty.config));
+  assert.throws(() => balancedDeposit(empty, 'a', '0.001'), /at least 0\.0010963 USDC and 0\.001 EURC/);
+
+  const funded = { ...empty, reserves: { a: 230_634n, b: 29_977n }, supply: 59_954n };
+  const fromA = balancedDeposit(funded, 'a', '10');
+  assert.deepEqual(fromA, { a: '10', b: '1.2997649' });
+  const fromB = balancedDeposit(funded, 'b', '200');
+  assert.equal(fromB.b, '200');
+  assert.equal(balancedDeposit(funded, 'b', fromA.b).b, fromA.b);
+  for (const { a, b } of [fromA, fromB]) {
+    const delta = toBaseUnits(a) * 29_977n - toBaseUnits(b) * 230_634n;
+    assert.ok(delta > -230_634n && delta < 230_634n);
+  }
+  assert.throws(() => balancedDeposit(funded, 'a', '0.0000001'), /too small/);
+});
+
+test('display amounts are grouped and rounded down, and USD values keep cents', () => {
+  assert.equal(displayUnits(1_056_613_095n), '105.66');
+  assert.equal(displayUnits(98_989_040_385n), '9,898.9');
+  assert.equal(displayUnits(59_954n), '0.0059954');
+  assert.equal(displayUnits(null), '—');
+  assert.equal(displayUsd(10_000_000n), '$1.00');
+  assert.equal(displayUsd(123_456_789n), '$12.34');
+  assert.equal(displayUsd(59_954n), '< $0.01');
+  assert.equal(displayUsd(0n), '$0.00');
+  assert.equal(positionValue(59_954n, { share_price: 20_000_000n }), 119_908n);
+  assert.equal(positionValue(null, { share_price: 1n }), null);
+});
+
+test('asset contract failures name the asset instead of reusing Cairn error codes', async t => {
+  const { EURC } = testnetDeployment.assets;
+  const failure = code => ({
+    error: 'HostError: Error(Contract, #' + code + ')',
+    events: [
+      { event: { contractId: { value: StrKey.decodeContract(testnetDeployment.factory) }, body: { v0: { topics: [xdr.ScVal.scvSymbol('fn_call')] } } } },
+      { event: { contractId: { value: StrKey.decodeContract(EURC.contract) }, body: { v0: { topics: [xdr.ScVal.scvSymbol('error')] } } } },
+    ],
+  });
+  let code = 13;
+  t.mock.method(rpc.Server.prototype, 'simulateTransaction', async () => failure(code));
+  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /Add a EURC trustline/);
+  code = 10;
+  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /does not hold enough EURC/);
 });
 
 test('XLM deposits account for sponsored reserves, selling liabilities, and the assembled fee', () => {
