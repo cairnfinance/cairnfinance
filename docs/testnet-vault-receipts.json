@@ -1,0 +1,375 @@
+{
+  "network": "Stellar Testnet",
+  "verified_at": "2026-11-24T20:57:02+05:30",
+  "source_commit": "58d9bf211f54e2831c33a2e9f95c2d442058427c",
+  "source_commit_url": "https://github.com/akilaymaan/cairn/commit/58d9bf211f54e2831c33a2e9f95c2d442058427c",
+  "contracts": {
+    "asset_a": "CBWEBONGNAJCJSA3PVSYLHDJAZ7FVA73DMXQGZ73GSCTKBLXAXDBB4T7",
+    "asset_b": "CDAFNWSSPHFC25P3YWC4NN4IS5D5NLZB2NUBTFLVJCTRDTSCNVNDQIHH",
+    "share_token": "CBJK7IKB4FN26B4XD5QPAOM4BQ4OITKPR7SB6BGFHZI24GJJIUE2R2UC",
+    "vault": "CCPLCVXCTFX7THCGUO4VFVR43KDKY6AKHHIOCENR7TCXKAKZVUWJ2S3S"
+  },
+  "vault_salt": "9933143e91c79eec842a4535116703b80b915d14112bb976aaaf3a6dd5ce7e39",
+  "wasm_sha256": {
+    "share_token": "e06d8ec87bb8b5bf9263f752b2d480f3916b7482d79a20142779aad823a300de",
+    "vault": "c11139d4581feaa844dc8e1383fb4195f2c58752034b452d72f6c9f45d4139f8"
+  },
+  "accounts": {
+    "issuer": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+    "alice": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+    "bob": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G"
+  },
+  "asset_codes": {
+    "asset_a": "CAIRNA:GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+    "asset_b": "CAIRNB:GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF"
+  },
+  "vault_config": {
+    "asset_a": {
+      "decimals": 7,
+      "price": "10000000",
+      "token": "CBWEBONGNAJCJSA3PVSYLHDJAZ7FVA73DMXQGZ73GSCTKBLXAXDBB4T7",
+      "weight_bps": 6000
+    },
+    "asset_b": {
+      "decimals": 7,
+      "price": "20000000",
+      "token": "CDAFNWSSPHFC25P3YWC4NN4IS5D5NLZB2NUBTFLVJCTRDTSCNVNDQIHH",
+      "weight_bps": 4000
+    },
+    "share_token": "CBJK7IKB4FN26B4XD5QPAOM4BQ4OITKPR7SB6BGFHZI24GJJIUE2R2UC"
+  },
+  "base_unit_decimals": 7,
+  "starting_wallet_assets_base_units": {
+    "alice": {
+      "asset_a": 2000000000,
+      "asset_b": 2000000000
+    },
+    "bob": {
+      "asset_a": 2000000000,
+      "asset_b": 2000000000
+    }
+  },
+  "setup_transactions": [
+    {
+      "step": "fund_issuer",
+      "created_account": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "hash": "7619d31da6f6c65c17c149e855fad0fd7ab372fdcb287eaa40b86ecbaa5971c9",
+      "ledger": 5902009,
+      "success": true,
+      "source": "GBXQPXMJM5RB6OWWYBZN6GIKRC4VJYSJK3JNM6J2K37YJYOZCG3OP4HU",
+      "closed_at": "2026-11-24T15:21:27Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/7619d31da6f6c65c17c149e855fad0fd7ab372fdcb287eaa40b86ecbaa5971c9"
+    },
+    {
+      "step": "fund_alice",
+      "created_account": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "hash": "33c6d795e0732156891648a4a2fb6743554bb777528f2e77d239c109df229639",
+      "ledger": 5902011,
+      "success": true,
+      "source": "GBKLCDZBTUQCGQPZBFTFYVEMKDFDEM3TPP6UFQGFT4PPYFLNMD5CHPNF",
+      "closed_at": "2026-11-24T15:21:37Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/33c6d795e0732156891648a4a2fb6743554bb777528f2e77d239c109df229639"
+    },
+    {
+      "step": "fund_bob",
+      "created_account": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G",
+      "hash": "e182803b1d4cb9107011da053f55a9c4fd48f1a60f205597569d398d91c79f22",
+      "ledger": 5902013,
+      "success": true,
+      "source": "GDIP37EZ4LDOSKDGGHCOC5EXMV4VUIPQXQS35CFIXJBG4NKLY3RHDHNV",
+      "closed_at": "2026-11-24T15:21:47Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/e182803b1d4cb9107011da053f55a9c4fd48f1a60f205597569d398d91c79f22"
+    },
+    {
+      "step": "alice_trust_asset_a",
+      "hash": "1c3cee98c02592890535b5b6a0a3e476dae51ac9c6992e25a4441f4b6a8b91ec",
+      "ledger": 5902031,
+      "success": true,
+      "source": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "closed_at": "2026-11-24T15:23:17Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/1c3cee98c02592890535b5b6a0a3e476dae51ac9c6992e25a4441f4b6a8b91ec"
+    },
+    {
+      "step": "alice_trust_asset_b",
+      "hash": "0abe523833ec5f4fda125087b4367d8243f58b9fc89280312cc1405ebcdf1115",
+      "ledger": 5902033,
+      "success": true,
+      "source": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "closed_at": "2026-11-24T15:23:27Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/0abe523833ec5f4fda125087b4367d8243f58b9fc89280312cc1405ebcdf1115"
+    },
+    {
+      "step": "bob_trust_asset_a",
+      "hash": "5a463642f1af321f8708ada5fa864f9963b47292f6306f59099dacf715df60fb",
+      "ledger": 5902035,
+      "success": true,
+      "source": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G",
+      "closed_at": "2026-11-24T15:23:37Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/5a463642f1af321f8708ada5fa864f9963b47292f6306f59099dacf715df60fb"
+    },
+    {
+      "step": "bob_trust_asset_b",
+      "hash": "7eff3d7bcf2110e702f9b55e64d120ee3579734aaa3fbaa65f691981db50f993",
+      "ledger": 5902037,
+      "success": true,
+      "source": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G",
+      "closed_at": "2026-11-24T15:23:47Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/7eff3d7bcf2110e702f9b55e64d120ee3579734aaa3fbaa65f691981db50f993"
+    },
+    {
+      "step": "deploy_asset_a",
+      "hash": "088a5fbda71a547a129bf4c7bc6552e3a5c243284f7a90b39783f297c5ae417f",
+      "ledger": 5902039,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:23:57Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/088a5fbda71a547a129bf4c7bc6552e3a5c243284f7a90b39783f297c5ae417f"
+    },
+    {
+      "step": "deploy_asset_b",
+      "hash": "3526b236b2215988d8bff58d3682fc61b461e91bc851f18fe25ad8f8a0e936f2",
+      "ledger": 5902041,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:24:07Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/3526b236b2215988d8bff58d3682fc61b461e91bc851f18fe25ad8f8a0e936f2"
+    },
+    {
+      "step": "upload_share_token",
+      "hash": "a4f67619e3a3c207dc14b863f5543659fd46b827244b0e1595c406d85d722e47",
+      "ledger": 5902043,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:24:17Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/a4f67619e3a3c207dc14b863f5543659fd46b827244b0e1595c406d85d722e47"
+    },
+    {
+      "step": "upload_vault",
+      "hash": "f7e300b7c10b8ddf7b370b32460578b77e18c0e3536df3ad092e4c3465fef2c6",
+      "ledger": 5902045,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:24:27Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/f7e300b7c10b8ddf7b370b32460578b77e18c0e3536df3ad092e4c3465fef2c6"
+    },
+    {
+      "step": "deploy_share_token",
+      "hash": "165cf8285b63e247d79599c63aa9ffa227cc8735e97d8c49b561015354978a5c",
+      "ledger": 5902047,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:24:37Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/165cf8285b63e247d79599c63aa9ffa227cc8735e97d8c49b561015354978a5c"
+    },
+    {
+      "step": "deploy_vault",
+      "hash": "043b16447c5cac4bf2da5fba9068ab6746c8a82a28b24166ab93ed4afdbbdae3",
+      "ledger": 5902049,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:24:47Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/043b16447c5cac4bf2da5fba9068ab6746c8a82a28b24166ab93ed4afdbbdae3"
+    },
+    {
+      "step": "mint_asset_a_alice",
+      "hash": "a785df9824e10267327c5e1aadf25baea1f127e6c684b55273f40ec55e9247c3",
+      "ledger": 5902053,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:25:07Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/a785df9824e10267327c5e1aadf25baea1f127e6c684b55273f40ec55e9247c3"
+    },
+    {
+      "step": "mint_asset_b_alice",
+      "hash": "62f591b0614a792c6e906709eb5cecb6b3d04155eed18c045b0d3ed871a2445c",
+      "ledger": 5902055,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:25:17Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/62f591b0614a792c6e906709eb5cecb6b3d04155eed18c045b0d3ed871a2445c"
+    },
+    {
+      "step": "mint_asset_a_bob",
+      "hash": "671970b7e3c70fcfda0794a96446904fb3ffa1734249894e9165283c363ffb48",
+      "ledger": 5902057,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:25:27Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/671970b7e3c70fcfda0794a96446904fb3ffa1734249894e9165283c363ffb48"
+    },
+    {
+      "step": "mint_asset_b_bob",
+      "hash": "a863a09ef8df0a0a78e8587396b86659a47fda9af4173602c1bc27a65655b968",
+      "ledger": 5902059,
+      "success": true,
+      "source": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+      "closed_at": "2026-11-24T15:25:37Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/a863a09ef8df0a0a78e8587396b86659a47fda9af4173602c1bc27a65655b968"
+    }
+  ],
+  "lifecycle_transactions": [
+    {
+      "step": "alice_deposit",
+      "wallet": "alice",
+      "operation": "deposit",
+      "asset_a_whole_units": 60,
+      "asset_b_whole_units": 20,
+      "shares_whole_units": 100,
+      "hash": "dfea0d2aae5751f3e3200ffb5fe07d17dbf4fb242335055745e33c239531be62",
+      "ledger": 5902062,
+      "success": true,
+      "source": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "closed_at": "2026-11-24T15:25:52Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/dfea0d2aae5751f3e3200ffb5fe07d17dbf4fb242335055745e33c239531be62",
+      "verified_state_after_base_units": {
+        "reserves": {
+          "a": 600000000,
+          "b": 200000000
+        },
+        "nav": {
+          "share_price": 10000000,
+          "total_shares": 1000000000,
+          "total_value": 1000000000
+        },
+        "shares": {
+          "alice": 1000000000,
+          "bob": 0
+        }
+      }
+    },
+    {
+      "step": "bob_deposit",
+      "wallet": "bob",
+      "operation": "deposit",
+      "asset_a_whole_units": 30,
+      "asset_b_whole_units": 10,
+      "shares_whole_units": 50,
+      "hash": "be04800d0e401780bfe1fbac0d00111debb2503df0e92dc063b57cc48441b163",
+      "ledger": 5902067,
+      "success": true,
+      "source": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G",
+      "closed_at": "2026-11-24T15:26:17Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/be04800d0e401780bfe1fbac0d00111debb2503df0e92dc063b57cc48441b163",
+      "verified_state_after_base_units": {
+        "reserves": {
+          "a": 900000000,
+          "b": 300000000
+        },
+        "nav": {
+          "share_price": 10000000,
+          "total_shares": 1500000000,
+          "total_value": 1500000000
+        },
+        "shares": {
+          "alice": 1000000000,
+          "bob": 500000000
+        },
+        "vault_underlying_balances": {
+          "asset_a": 900000000,
+          "asset_b": 300000000
+        }
+      }
+    },
+    {
+      "step": "alice_partial_redeem",
+      "wallet": "alice",
+      "operation": "redeem",
+      "asset_a_whole_units": 15,
+      "asset_b_whole_units": 5,
+      "shares_whole_units": 25,
+      "hash": "ed5fb43994b76274a2b719aae3b1458f7dca077e06a716cc2be7742d78522d5a",
+      "ledger": 5902070,
+      "success": true,
+      "source": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "closed_at": "2026-11-24T15:26:32Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/ed5fb43994b76274a2b719aae3b1458f7dca077e06a716cc2be7742d78522d5a",
+      "verified_state_after_base_units": {
+        "reserves": {
+          "a": 750000000,
+          "b": 250000000
+        },
+        "nav": {
+          "share_price": 10000000,
+          "total_shares": 1250000000,
+          "total_value": 1250000000
+        },
+        "shares": {
+          "alice": 750000000,
+          "bob": 500000000
+        }
+      }
+    },
+    {
+      "step": "bob_final_redeem",
+      "wallet": "bob",
+      "operation": "redeem",
+      "asset_a_whole_units": 30,
+      "asset_b_whole_units": 10,
+      "shares_whole_units": 50,
+      "hash": "5e230eb904233fb3f45a2f85fd75bf1959d6d10ccb2ab595c7c88efd5aebaee5",
+      "ledger": 5902072,
+      "success": true,
+      "source": "GCXKKBEXCP6BWDYPBMTKSF2YH5XSRNYQZT2LN2VY3GITSKFNDFO6GJ7G",
+      "closed_at": "2026-11-24T15:26:42Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/5e230eb904233fb3f45a2f85fd75bf1959d6d10ccb2ab595c7c88efd5aebaee5",
+      "verified_state_after_base_units": {
+        "reserves": {
+          "a": 450000000,
+          "b": 150000000
+        },
+        "nav": {
+          "share_price": 10000000,
+          "total_shares": 750000000,
+          "total_value": 750000000
+        },
+        "shares": {
+          "alice": 750000000,
+          "bob": 0
+        }
+      }
+    },
+    {
+      "step": "alice_final_redeem",
+      "wallet": "alice",
+      "operation": "redeem",
+      "asset_a_whole_units": 45,
+      "asset_b_whole_units": 15,
+      "shares_whole_units": 75,
+      "hash": "17bf2999e9f7aaedb84b3614da0e39beb93eb2c336ee4eb7e1e5d67b01dc59f7",
+      "ledger": 5902074,
+      "success": true,
+      "source": "GDP5G7G2HOBJ4Z7DFW56K4NDWIBLAGH6PXO3SYD5PEZMWPF27ZGGDYJN",
+      "closed_at": "2026-11-24T15:26:52Z",
+      "explorer": "https://stellar.expert/explorer/testnet/tx/17bf2999e9f7aaedb84b3614da0e39beb93eb2c336ee4eb7e1e5d67b01dc59f7",
+      "verified_state_after_base_units": {
+        "reserves": {
+          "a": 0,
+          "b": 0
+        },
+        "nav": {
+          "share_price": 0,
+          "total_shares": 0,
+          "total_value": 0
+        },
+        "shares": {
+          "alice": 0,
+          "bob": 0
+        },
+        "vault_underlying_balances": {
+          "asset_a": 0,
+          "asset_b": 0
+        }
+      }
+    }
+  ],
+  "ending_wallet_assets_base_units": {
+    "alice": {
+      "asset_a": 2000000000,
+      "asset_b": 2000000000
+    },
+    "bob": {
+      "asset_a": 2000000000,
+      "asset_b": 2000000000
+    }
+  }
+}
