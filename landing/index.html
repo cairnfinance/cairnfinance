@@ -38,7 +38,7 @@
     --gutter: clamp(16px, 4vw, 40px);
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: var(--sans); font-size: 16px; line-height: 1.6;
@@ -266,9 +266,9 @@
   footer p { margin: 0; max-width: 78ch; }
 
   /* reveal */
-  .rv { opacity: 0; transform: translateY(18px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
+  .rv { opacity: 0; transform: translateY(18px); transition: opacity .8s ease var(--d, 0s), transform .8s cubic-bezier(.2,.7,.2,1) var(--d, 0s); }
   .rv.in { opacity: 1; transform: none; }
-  @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } .dot-ok, .btn-gold::after, .nav-links.open { animation: none !important; } }
 
   /* ---------- Responsive ---------- */
   @media (max-width: 1040px) {
@@ -383,6 +383,80 @@
   .st.pilot { color: var(--blue); background: rgba(147,168,255,.1); }
   @media (max-width: 1040px) { .avail { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 560px) { .avail { grid-template-columns: 1fr; } }
+
+  /* ---------- Testnet app links ---------- */
+  .nav { transition: background .3s ease, box-shadow .3s ease; }
+  .nav.scrolled { background: rgba(8,9,11,.9); box-shadow: 0 10px 30px -18px rgba(0,0,0,.9); }
+  .nav-cta { display: flex; align-items: center; gap: 18px; }
+  .nav-plan { font-size: 14px; color: var(--muted); transition: color .2s ease; }
+  .nav-plan:hover, .nav-links a { transition: color .2s ease; }
+  .nav-plan:hover { color: var(--text); }
+  .btn svg { transition: transform .25s ease; }
+  .btn:hover svg { transform: translateX(3px); }
+  .btn-gold { position: relative; overflow: hidden; box-shadow: 0 12px 34px -16px rgba(226,196,125,.7); }
+  .btn-gold::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.45) 50%, transparent 65%); background-size: 250% 100%; background-position: 150% 0; pointer-events: none; }
+  .btn-gold:hover::after { animation: sheen 1s ease; }
+  .menu-btn { display: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line-2); background: none; color: var(--text); cursor: pointer; place-items: center; }
+  .menu-btn span, .menu-btn span::before, .menu-btn span::after { display: block; width: 16px; height: 1.5px; background: currentColor; border-radius: 2px; transition: transform .25s ease, opacity .2s ease; }
+  .menu-btn span { position: relative; }
+  .menu-btn span::before, .menu-btn span::after { content: ""; position: absolute; left: 0; }
+  .menu-btn span::before { top: -5px; } .menu-btn span::after { top: 5px; }
+  .menu-btn[aria-expanded="true"] span { background: transparent; }
+  .menu-btn[aria-expanded="true"] span::before { transform: translateY(5px) rotate(45deg); }
+  .menu-btn[aria-expanded="true"] span::after { transform: translateY(-5px) rotate(-45deg); }
+  .live-pill { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 22px; padding: 7px 8px 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(17,19,23,.7); font-size: 13px; color: var(--text-2); transition: border-color .2s ease, background .2s ease; }
+  .live-pill:hover { border-color: var(--gold-line); background: var(--gold-soft); }
+  .live-pill b { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-weight: 500; }
+  .live-pill .dot-ok, .live-band .dot-ok { margin-right: 0; animation: live 2s ease-in-out infinite; }
+  .cta-note { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+  .live-band { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 28px; flex-wrap: wrap; margin-bottom: 28px; padding: 30px 32px; border: 1px solid var(--gold-line); border-radius: 24px; background: linear-gradient(120deg, rgba(226,196,125,.12), rgba(17,19,23,.6) 60%); }
+  .live-band::before { content: ""; position: absolute; inset: 0; background: radial-gradient(420px 160px at 0% 0%, rgba(226,196,125,.16), transparent 70%); pointer-events: none; }
+  .live-band > * { position: relative; }
+  .live-band h3 { font-family: var(--serif); font-size: clamp(28px, 3.4vw, 40px); line-height: 1.05; margin: 12px 0 8px; }
+  .live-band p { margin: 0; max-width: 56ch; color: var(--text-2); font-size: 15px; }
+  .live-band .k { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--green); }
+  .live-band .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  footer .links { display: flex; gap: 20px; flex-wrap: wrap; }
+  footer .links a { color: var(--text-2); transition: color .2s ease; }
+  footer .links a:hover { color: var(--gold); }
+
+  /* ---------- Motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero .phone { animation: bob 7s ease-in-out 1.2s infinite; }
+    .hero .f1 { animation: bob 6s ease-in-out .4s infinite; }
+    .hero .f2 { animation: bob 6.5s ease-in-out 1.6s infinite reverse; }
+    .showcase .phone { animation: bob 8s ease-in-out 2s infinite; }
+    .hero-sky path { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: draw 3.2s ease .2s forwards; }
+    .hero-sky circle { animation: twinkle 3.6s ease-in-out infinite; }
+    .hero-sky circle:nth-child(3n) { animation-delay: 1.2s; }
+    .hero-sky circle:nth-child(3n+1) { animation-delay: 2.4s; }
+    .rv.in .track span { animation: fill 1.3s cubic-bezier(.2,.7,.2,1) .5s both; }
+    .rv.in .track i { animation: slide 1.3s cubic-bezier(.2,.7,.2,1) .5s both; }
+    .rv.in .alloc span { animation: grow-x 1s cubic-bezier(.2,.7,.2,1) .9s both; transform-origin: left; }
+    .step, .feat > div, .avail > div, .stack > div, .prod { transition: opacity .8s ease var(--d, 0s), transform .8s cubic-bezier(.2,.7,.2,1) var(--d, 0s), translate .3s ease, border-color .3s ease; }
+    .step:hover, .feat > div:hover, .avail > div:hover, .stack > div:hover, .prod:hover { translate: 0 -4px; border-color: var(--gold-line); }
+  }
+  @keyframes bob { 50% { translate: 0 -10px; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes twinkle { 50% { opacity: .25; } }
+  @keyframes fill { from { width: 0; } }
+  @keyframes slide { from { left: 0; } }
+  @keyframes grow-x { from { transform: scaleX(0); } }
+  @keyframes live { 50% { box-shadow: 0 0 0 7px rgba(95,212,154,0); } }
+  @keyframes sheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+
+  @media (max-width: 760px) {
+    .menu-btn { display: grid; }
+    .nav-plan { display: none; }
+    .nav-cta { gap: 10px; }
+    .nav-links.open { display: grid; position: absolute; top: 64px; left: 0; right: 0; gap: 0; padding: 8px var(--gutter) 16px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px -20px rgba(0,0,0,.9); animation: drop .25s ease both; }
+    .nav-links.open a { padding: 14px 0; font-size: 16px; color: var(--text-2); border-bottom: 1px solid var(--line); }
+    .nav-links.open a:last-child { border-bottom: 0; }
+    .live-band { padding: 26px 22px; }
+    .live-band .actions, .live-band .actions .btn { width: 100%; }
+  }
+  @media (max-width: 400px) { .nav .btn-sm .long { display: none; } }
+  @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
 </style>
 </head>
 <body>
@@ -394,14 +468,18 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19" rx="9" ry="3.2" fill="#E2C47D"/><ellipse cx="12" cy="12.6" rx="6.4" ry="2.8" fill="#E2C47D" opacity=".85"/><ellipse cx="12" cy="6.8" rx="3.8" ry="2.4" fill="#E2C47D" opacity=".7"/></svg>
       Cairn
     </a>
-    <nav class="nav-links" aria-label="Primary">
+    <nav class="nav-links" id="menu" aria-label="Primary">
       <a href="#how">How it works</a>
       <a href="#features">Features</a>
       <a href="#assets">Assets</a>
       <a href="#stack">Built with</a>
       <a href="#roadmap">Roadmap</a>
     </nav>
-    <a class="btn btn-gold btn-sm" href="#roadmap">Instaward plan</a>
+    <div class="nav-cta">
+      <a class="nav-plan" href="#roadmap">Instaward plan</a>
+      <a class="btn btn-gold btn-sm" href="https://cairn-testnet.vercel.app/"><span>Open <span class="long">Testnet </span>app</span> <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span></button>
+    </div>
   </div>
 </header>
 
@@ -430,15 +508,17 @@
 
   <div class="wrap hero-grid">
     <div>
+      <a class="live-pill rv" href="https://cairn-testnet.vercel.app/"><span class="dot-ok"></span>Live on Stellar Testnet <b>Try it <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></a><br />
       <span class="eyebrow rv">Custom asset baskets · on Stellar</span>
       <h1 id="hero-title" class="display rv">Build your own fund.<br /><em>Invest in a tap.</em></h1>
       <p class="lede rv">Cairn is a mobile app where anyone can mix the assets they believe in, such as stocks like SpaceX and NVIDIA, Treasury funds, dollars and crypto, into one basket and invest in it in seconds. You can also pick a ready-made index. It runs on Stellar, and users never have to touch the crypto side.</p>
       <div class="hero-cta rv">
-        <a class="btn btn-gold" href="https://cairn-demo-alpha.vercel.app">Try the demo
+        <a class="btn btn-gold" href="https://cairn-testnet.vercel.app/">Open the Testnet app
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
         <a class="btn btn-ghost" href="#assets">Is it live on Stellar?</a>
       </div>
+      <p class="cta-note rv">The Testnet app runs two-asset baskets with test tokens. No real money.</p>
       <div class="hero-meta rv">
         <div><b>1 share</b><span>Many assets</span></div>
         <div><b>~5s</b><span>Stellar settlement</span></div>
@@ -559,6 +639,17 @@
       <div class="step rv"><span class="n">02</span><h3>Build or pick a basket</h3><p>Choose assets and drag their weights, or start from a ready-made index like AI Leaders, Space Economy or Yield + Growth.</p><span class="tag">Soroban vault factory</span></div>
       <div class="step rv"><span class="n">03</span><h3>Invest in USDC</h3><p>Add dollars by card, bank or cash. The vault buys every asset in one transaction.</p><span class="tag">USDC · SEP-24</span></div>
       <div class="step rv"><span class="n">04</span><h3>Track, share, cash out</h3><p>Watch your basket's value live, share it with friends, and redeem to dollars anytime.</p><span class="tag">Reflector oracle</span></div>
+    </div>
+    <div class="live-band rv" style="margin:40px 0 0">
+      <div>
+        <span class="k"><span class="dot-ok"></span>Live on Stellar Testnet</span>
+        <h3>Try it now, on your phone.</h3>
+        <p>Create a passkey wallet, build a basket of two Stellar assets, invest, and redeem. The Testnet app uses test tokens with no real value.</p>
+      </div>
+      <div class="actions">
+        <a class="btn btn-gold" href="https://cairn-testnet.vercel.app/">Open the Testnet app <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-ghost" href="https://github.com/cairnfinance/cairnfinance">View the code</a>
+      </div>
     </div>
   </div>
 </section>
@@ -825,6 +916,14 @@
       </div>
       <p class="rv">A tightly scoped, execution-first plan. Each week ends with something you can see and test, leading into an SCF Build Award application.</p>
     </div>
+    <div class="live-band rv">
+      <div>
+        <span class="k"><span class="dot-ok"></span>Shipped</span>
+        <h3>The Testnet app is live.</h3>
+        <p>The basket factory, vaults and share tokens are deployed on Stellar Testnet, with a passkey wallet in the app.</p>
+      </div>
+      <div class="actions"><a class="btn btn-gold" href="https://cairn-testnet.vercel.app/">Open the Testnet app <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
     <div class="road rv">
       <div><span class="wk">Week 1</span><h3>Soroban core</h3><ul><li>Permissionless basket factory</li><li>Basket vault + SEP-41 share</li><li>Invest / redeem with unit tests</li></ul></div>
       <div><span class="wk">Week 2</span><h3>Pricing & swaps</h3><ul><li>Reflector-priced basket value</li><li>DEX / Soroswap swap adapter</li><li>Test stock tokens + live funds</li></ul></div>
@@ -843,7 +942,8 @@
     <span class="eyebrow rv">Cairn</span>
     <h2 class="display rv">Don't buy someone's fund.<br /><em>Build yours.</em></h2>
     <p class="rv">Custom asset baskets in a mobile app, settled on Stellar.</p>
-    <a class="btn btn-gold rv" href="https://cairn-demo-alpha.vercel.app">Try the demo</a>
+    <a class="btn btn-gold rv" href="https://cairn-testnet.vercel.app/">Open the Testnet app <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <p class="cta-note rv">Runs in your browser on Stellar Testnet. Sign in with a passkey.</p>
   </div>
 </section>
 
@@ -852,12 +952,36 @@
 <footer>
   <div class="wrap">
     <span>© 2026 Cairn · Built on Stellar</span>
+    <nav class="links" aria-label="Footer">
+      <a href="https://cairn-testnet.vercel.app/">Testnet app</a>
+      <a href="https://github.com/cairnfinance/cairnfinance">GitHub</a>
+      <a href="#how">How it works</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
     <p>Cairn is in development and runs on Stellar testnet with test assets. Nothing on this page is an offer to sell or a solicitation to buy securities. Which tokenized assets are available depends on the issuer and on eligibility in your jurisdiction. Baskets, prices and figures shown are illustrative.</p>
   </div>
 </footer>
 
 <script>
   (function () {
+    var nav = document.querySelector('.nav');
+    var menu = document.getElementById('menu');
+    var toggle = document.querySelector('.menu-btn');
+    function setMenu(open) {
+      menu.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    }
+    toggle.addEventListener('click', function () { setMenu(!menu.classList.contains('open')); });
+    menu.addEventListener('click', function (e) { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
+    function onScroll() { nav.classList.toggle('scrolled', window.scrollY > 8); }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    // Cards in the same grid reveal one after another.
+    document.querySelectorAll('.steps, .feat, .avail, .stack, .why, .who, .products').forEach(function (grid) {
+      Array.prototype.forEach.call(grid.children, function (child, i) { child.style.setProperty('--d', (i * 0.08) + 's'); });
+    });
     var els = document.querySelectorAll('.rv');
     if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); return; }
     var io = new IntersectionObserver(function (entries) {
