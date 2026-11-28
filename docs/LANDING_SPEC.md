@@ -22,7 +22,7 @@ The page lives in `landing/` as a single static `index.html` (inline CSS and scr
 | 1 | Nav | Logo (three stacked stones) + "Cairn"; links: Features, Baskets, How it works, Learn, Where we are (menu button under 860px); CTA "Open Testnet app". The bar turns solid after scrolling. |
 | 2 | Hero | H1 "Build your own fund. *Invest in a tap.*" (the project tagline, in Fraunces: heavy first line, light italic second line); one-paragraph description; pill "Live on Stellar testnet." with "Open the Testnet app"; three phone previews in a glass frame that stands up as you scroll |
 | 3 | What | "A basket with a recipe, not a manager." + "See how it works" |
-| 4 | Built with | Scrolling strip: Stellar, Soroban, USDC, Stellar Wallets Kit, OpenZeppelin, SEP-41 |
+| 4 | Built with | Scrolling strip with official marks: Stellar, USDC, WalletConnect and OpenZeppelin (Simple Icons, CC0, and the USDC logo); Soroban and SEP-41 have no official mark and appear as names |
 | 5 | Features | 6 cards: fixed recipe, one share, redeem anytime, your own wallet, proof of backing, open to build on |
 | 6 | Why Cairn | "Nobody in the middle." No manager or admin key; your assets stay under your keys; Where we are (`#live`) with a status board and "Open the Testnet app" |
 | 7 | Baskets | "What's in your cairn, and why?" Rail of example baskets (Everyday, Mostly Dollars, Mostly Lumens) |
