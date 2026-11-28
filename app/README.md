@@ -1,4 +1,4 @@
-# Cairn Testnet release
+# Cairn site and Testnet app
 
 From this folder, run:
 
@@ -9,32 +9,48 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3001/testnet/. The build also copies the landing page from `../landing` to the site root, so http://127.0.0.1:3001/ shows it. For static hosting, publish the generated `release/` directory. The build contains the landing page, the app HTML, styles, icon, images, and browser bundle.
+`npm start` serves the build at http://127.0.0.1:3001/:
 
-On Vercel, the cairn-testnet project uses `app` as its Root Directory and includes source files outside it, so the build can read `../landing`. Deploy from the repository root, not from `app/`. `.vercelignore` at the root keeps the contracts and Rust build output out of the upload.
+| Path | Page |
+| --- | --- |
+| `/` | Landing page with the waitlist (copied from `../landing`) |
+| `/testnet/` | The Testnet app. `/testnet/?basket=<id>` opens a basket directly. |
+| `/basket/<id>` | The public basket page: no wallet, reads `backing()` from the vault |
+| `/api/waitlist` | Waitlist sign-up (`POST`) and removal (`DELETE`) |
 
-## Passkey wallet
+For static hosting, publish `release/`. On Vercel, the `cairn-testnet` project uses `app` as its Root Directory; `vercel.json` rewrites `/basket/<id>` to the public page, and `api/waitlist.js` runs as a function. Deploy from the repository root so the build can read `../landing`.
 
-On a phone, open the Testnet site and tap **Continue with a passkey**. Verify with Face ID, fingerprint, or your device PIN. Cairn deploys a Stellar smart wallet controlled by the passkey. Use **I already have a passkey** to reopen that wallet on the same site. Passkeys are tied to the site's domain.
+## Wallets
 
-In **Portfolio**, tap **Add money** and copy your wallet's contract address. Use Stellar Lab's Testnet faucet to fund the address. Keep both assets needed by the basket in your wallet before investing. Tap **Approve with passkey** on the transaction review to authorize basket creation, investing, or redemption. Cairn uses a temporary account funded by Stellar Friendbot to cover Testnet ledger fees.
+- **Passkey (Smart Account Kit).** Tap **Continue with a passkey** and verify with Face ID, fingerprint or the device PIN. Cairn deploys a Stellar smart wallet controlled by the passkey. **I already have a passkey** reopens it on the same site. A temporary account funded by Stellar Friendbot, held only in browser memory, pays Testnet fees; it cannot authorize any wallet or vault action.
+- **Varial.** On a phone, set Varial to Stellar Testnet and choose **Connect with Varial mobile**, then approve in Varial and return to the same tab. On a desktop, use the Varial browser extension. Cairn checks the returned signature before submitting.
 
-## Other wallets
+Set the public `WALLETCONNECT_PROJECT_ID` from the [WalletConnect Dashboard](https://dashboard.walletconnect.com/) before `npm run build` to enable Varial mobile.
 
-Choose **Use another wallet** to connect an existing Stellar Testnet account. On a phone, set Varial to Stellar Testnet and choose **Connect with Varial mobile**. Approve in Varial and return to the same Cairn tab. For a transaction, Cairn checks the wallet signature and submits to Stellar Testnet after approval. If the browser requires a fresh tap to open Varial, Cairn shows an **Open Varial** link.
+## Baskets
 
-The Varial browser extension and **Use a public address** are also available. For the public address option, sign the unsigned transaction in your external signer before submitting it in Cairn.
+- **Build:** add two to five approved Testnet assets and set their weights with the sliders; the others rebalance so the total stays at 100%. Weights describe the basket and are never used as prices.
+- **Deposit:** the first deposit into an empty basket sets its starting reserves and mints one share per whole unit of the first asset. After that, type any one amount and Cairn fills in the others in proportion to the reserves. The review shows the minimum shares you will receive.
+- **Redeem:** burn shares to receive every asset in proportion. The review shows the minimum of each asset.
+- **Proof of backing:** each basket shows the vault's balances, recorded reserves and whether they reconcile, read from `backing()`.
+- **Share:** after the holder confirms they understand the basket and its Testnet activity are public, Cairn offers the public link (tagged `utm_source=basket-share`) and a stone-stack image to post with it.
 
-### WalletConnect configuration
+Under **Wallet → Get Testnet tokens** are the faucets for Testnet XLM and USDC and the USDC issuer for the trustline. Cairn checks that an XLM deposit from a classic account leaves enough for the account reserve and fee.
 
-Set the public `WALLETCONNECT_PROJECT_ID` from the Cairn project in the [WalletConnect Dashboard](https://dashboard.walletconnect.com/) before running `npm run build`. Set it in the Vercel production environment and redeploy to enable the mobile button on the public site. The build without a project ID still supports the browser extension and public address options.
+`testnet/deployment.js` holds the factory address and the pilot assets. Redeploy with `../scripts/deploy-testnet.sh`.
 
-## Baskets and balances
+## Waitlist
 
-Open **Build**, add two factory-approved Testnet assets, and use the sliders to set their weights. The default split is 50/50, and Cairn suggests a share symbol from the selected assets. Open a basket from **Explore** or **Portfolio** to review **Invest** or **Redeem**. For an empty vault, Cairn shows the minimum first deposit that satisfies the exact allocation. Portfolio reads the wallet's balances and share holdings from Testnet. Recent activity shows transactions confirmed from this browser.
+The form asks only for an email address, with required consent to contact during the sprint and separate optional consent for later betas. It records the tagged-link source of the visit (`utm_source`, `utm_medium`, `utm_campaign`) so sign-ups can be attributed to channels and shared basket links. Records expire automatically: without beta consent, at the sprint review date set in `WAITLIST_SPRINT_REVIEW` (an ISO date; 45 days after sign-up by default), and within six months with it. **Remove my email** deletes a record at once.
 
-Under **Wallet → Get Testnet tokens**, find the Stellar Lab faucet and the issuer addresses and faucets for available issued tokens. Cairn checks that an XLM deposit from a classic Stellar account leaves enough for the account reserve, selling liabilities, and transaction fee.
+Configure storage in the Vercel project with an Upstash Redis store (Vercel Marketplace), which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Without them the form replies that the waitlist is not open yet. Locally, sign-ups are kept in memory.
 
-The factory uses fixed accounting prices for new Testnet vaults. USDC and PYUSD use one USD accounting unit per token. EURC uses 1.0963, the [ECB reference rate for November 24, 2026](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-usd.en.html). XLM uses 0.129977, the [Coinbase Exchange XLM-USD close for November 23, 2026 UTC](https://api.exchange.coinbase.com/products/XLM-USD/candles?granularity=86400&start=2026-11-23T00%3A00%3A00Z&end=2026-11-24T00%3A00%3A00Z).
+For the weekly funnel review, from this folder with the same variables set:
 
-`testnet/deployment.js` contains the public contract addresses and starting registry ID for this Testnet release. The earlier verification baskets remain on the Testnet ledger. The release registry starts with the next ID.
+```sh
+node scripts/waitlist.mjs report          # sign-ups by source and page, attribution rate, beta consents
+node scripts/waitlist.mjs export          # CSV
+node scripts/waitlist.mjs delete <email>  # deletion on request
+```
+
+Visits and sources come from Vercel Web Analytics, which is cookie-free: enable it in the Vercel project and the pages load `/_vercel/insights/script.js`.

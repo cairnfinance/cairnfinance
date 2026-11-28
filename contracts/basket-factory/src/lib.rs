@@ -1,10 +1,19 @@
 #![no_std]
 
+//! The Cairn factory registers multi-asset baskets. Anyone can create a basket from
+//! approved assets; each basket gets its own BasketVault and a separate SEP-41 share token.
+//!
+//! The factory administrator only approves which assets future baskets may use. It has
+//! no role in pricing, no method to change an existing vault and no way to move a
+//! holder's assets.
+
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, map, symbol_short, token,
-    Address, BytesN, ContractExecutable, Env, String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
+    ContractExecutable, Env, String, Vec,
 };
 
+const MIN_ASSETS: u32 = 2;
+const MAX_ASSETS: u32 = 5;
 const WEIGHT_SCALE: u32 = 10_000;
 const MAX_ASSET_DECIMALS: u32 = 18;
 const MAX_PAGE_SIZE: u32 = 50;
@@ -14,10 +23,10 @@ const SHARE_SALT_TAG: u8 = 1;
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BasketParams {
-    pub asset_a: Address,
-    pub asset_b: Address,
-    pub weight_a_bps: u32,
-    pub weight_b_bps: u32,
+    /// Two to five approved assets, in basket order.
+    pub assets: Vec<Address>,
+    /// A positive weight for each asset, in basis points, totalling 100%.
+    pub weights_bps: Vec<u32>,
     pub name: String,
     pub symbol: String,
 }
@@ -43,7 +52,7 @@ struct FactoryConfig {
 enum StorageKey {
     Config,
     Count,
-    AssetPrice(Address),
+    AllowedAsset(Address),
     Basket(u32),
 }
 
@@ -55,9 +64,9 @@ pub enum FactoryError {
     InvalidWeights = 2,
     InvalidMetadata = 3,
     AssetNotAllowed = 4,
-    InvalidPrice = 5,
-    UnsupportedDecimals = 6,
-    RegistryFull = 7,
+    UnsupportedDecimals = 5,
+    RegistryFull = 6,
+    InvalidAssetCount = 7,
 }
 
 #[contractevent]
@@ -93,34 +102,27 @@ impl BasketFactory {
         instance.set(&StorageKey::Count, &0_u32);
     }
 
-    /// Set a positive test price or remove the asset from the allowlist with None.
-    pub fn set_asset_price(
-        env: &Env,
-        asset: Address,
-        price: Option<i128>,
-    ) -> Result<(), FactoryError> {
+    /// Approve an asset for future baskets, or withdraw its approval. Existing baskets
+    /// are not affected either way.
+    pub fn set_asset_allowed(env: &Env, asset: Address, allowed: bool) -> Result<(), FactoryError> {
         config(env).admin.require_auth();
         let storage = env.storage().persistent();
-        let key = StorageKey::AssetPrice(asset.clone());
-        match price {
-            Some(price) => {
-                if price <= 0 {
-                    return Err(FactoryError::InvalidPrice);
-                }
-                if token::TokenClient::new(env, &asset).decimals() > MAX_ASSET_DECIMALS {
-                    return Err(FactoryError::UnsupportedDecimals);
-                }
-                storage.set(&key, &price);
+        let key = StorageKey::AllowedAsset(asset.clone());
+        if allowed {
+            if token::TokenClient::new(env, &asset).decimals() > MAX_ASSET_DECIMALS {
+                return Err(FactoryError::UnsupportedDecimals);
             }
-            None => storage.remove(&key),
+            storage.set(&key, &true);
+        } else {
+            storage.remove(&key);
         }
         Ok(())
     }
 
-    pub fn asset_price(env: &Env, asset: Address) -> Option<i128> {
+    pub fn is_asset_allowed(env: &Env, asset: Address) -> bool {
         env.storage()
             .persistent()
-            .get(&StorageKey::AssetPrice(asset))
+            .has(&StorageKey::AllowedAsset(asset))
     }
 
     pub fn create_basket(
@@ -129,23 +131,44 @@ impl BasketFactory {
         params: BasketParams,
     ) -> Result<Basket, FactoryError> {
         creator.require_auth();
-        if params.asset_a == params.asset_b {
-            return Err(FactoryError::DuplicateAsset);
+        let count = params.assets.len();
+        if !(MIN_ASSETS..=MAX_ASSETS).contains(&count) {
+            return Err(FactoryError::InvalidAssetCount);
         }
-        if params.weight_a_bps == 0
-            || params.weight_b_bps == 0
-            || params.weight_a_bps.checked_add(params.weight_b_bps) != Some(WEIGHT_SCALE)
-        {
+        for (index, asset) in params.assets.iter().enumerate() {
+            if params
+                .assets
+                .iter()
+                .skip(index + 1)
+                .any(|other| other == asset)
+            {
+                return Err(FactoryError::DuplicateAsset);
+            }
+        }
+        if params.weights_bps.len() != count {
+            return Err(FactoryError::InvalidWeights);
+        }
+        let mut total = 0_u32;
+        for weight in params.weights_bps.iter() {
+            if weight == 0 {
+                return Err(FactoryError::InvalidWeights);
+            }
+            total = total
+                .checked_add(weight)
+                .ok_or(FactoryError::InvalidWeights)?;
+        }
+        if total != WEIGHT_SCALE {
             return Err(FactoryError::InvalidWeights);
         }
         if !(1..=64).contains(&params.name.len()) || !(1..=12).contains(&params.symbol.len()) {
             return Err(FactoryError::InvalidMetadata);
         }
+        for asset in params.assets.iter() {
+            if !Self::is_asset_allowed(env, asset) {
+                return Err(FactoryError::AssetNotAllowed);
+            }
+        }
 
-        let price_a =
-            Self::asset_price(env, params.asset_a.clone()).ok_or(FactoryError::AssetNotAllowed)?;
-        let price_b =
-            Self::asset_price(env, params.asset_b.clone()).ok_or(FactoryError::AssetNotAllowed)?;
         let id = Self::basket_count(env);
         let next_id = id.checked_add(1).ok_or(FactoryError::RegistryFull)?;
         let templates = config(env);
@@ -164,21 +187,9 @@ impl BasketFactory {
                 params.symbol,
             ),
         );
-        // This map is the Soroban encoding of the vault constructor's Amounts struct.
-        let prices = map![
-            env,
-            (symbol_short!("a"), price_a),
-            (symbol_short!("b"), price_b)
-        ];
         let vault = vault_deployer.deploy_contract(
             ContractExecutable::Wasm(templates.vault_wasm_hash),
-            (
-                params.asset_a,
-                params.asset_b,
-                params.weight_a_bps,
-                prices,
-                share_token.clone(),
-            ),
+            (params.assets, params.weights_bps, share_token.clone()),
         );
 
         let basket = Basket {

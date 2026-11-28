@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cairn: Build your own fund. Invest in a tap.</title>
-<meta name="description" content="Cairn puts Stellar assets into one basket you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.">
+<title>Cairn: Multiple assets. One share. Your keys.</title>
+<meta name="description" content="Cairn puts two to five Stellar assets in one basket that you hold as a single share, from your own wallet. No manager, no price feed, and anyone can check what backs every share. Coming soon: join the waitlist.">
 <link rel="canonical" href="https://cairnfinance.xyz/">
-<meta property="og:title" content="Build your own fund. Invest in a tap.">
-<meta property="og:description" content="Cairn puts Stellar assets into one basket you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.">
+<meta property="og:title" content="Multiple assets. One share. Your keys.">
+<meta property="og:description" content="Cairn puts two to five Stellar assets in one basket that you hold as a single share, from your own wallet. No manager, no price feed, and anyone can check what backs every share. Coming soon: join the waitlist.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cairnfinance.xyz/">
 <meta property="og:image" content="https://cairnfinance.xyz/img/og.png">
@@ -298,7 +298,24 @@
   .learn summary { padding: 20px 24px; font: 700 18px/1.3 var(--head); letter-spacing: -.02em; cursor: pointer; }
   .learn details p { padding: 0 24px 22px; color: var(--ink-2); }
   .learn-note { margin: 24px auto 0; text-align: center; }
+  /* ---------- Waitlist ---------- */
+  .waitlist { display: grid; gap: 14px; max-width: 520px; }
+  .waitlist .field { display: grid; gap: 8px; font-size: 14px; color: rgba(255,255,255,.78); }
+  .waitlist input[type="email"] { height: 54px; padding: 0 18px; border-radius: 14px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 16px; }
+  .waitlist input[type="email"]::placeholder { color: rgba(255,255,255,.5); }
+  .waitlist .check { display: flex; align-items: flex-start; gap: 12px; font-size: 14.5px; line-height: 1.45; color: rgba(255,255,255,.86); }
+  .waitlist .check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: #fff; }
+  .waitlist button[type="submit"] { justify-self: start; border: 0; cursor: pointer; font: inherit; }
+  .waitlist button[type="submit"]:disabled { opacity: .6; cursor: default; }
+  .waitlist .hp { position: absolute; left: -9999px; }
+  .waitlist .wl-msg { font-size: 15px; font-weight: 600; color: #BDF0D3; }
+  .waitlist .wl-msg.is-error { color: #FFC9C9; }
+  .waitlist .wl-fine { font-size: 13px; color: rgba(255,255,255,.62); }
+  .waitlist .wl-fine button { border: 0; padding: 0; background: none; color: #fff; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .who-card.wide { grid-column: 1 / -1; }
 </style>
+<script type="module" src="/waitlist.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -318,7 +335,7 @@
       <a href="#learn">Learn</a>
       <a href="#live">Where we are</a>
     </nav>
-    <a class="btn btn-light" href="https://cairnfinance.xyz/testnet/">Open Testnet app</a>
+    <a class="btn btn-light" href="#waitlist">Join the waitlist</a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -329,9 +346,9 @@
   <section class="hero">
     <div class="sky" aria-hidden="true"></div>
     <div class="wrap hero-copy">
-      <h1><span>Build your own fund.</span> <span>Invest in a tap.</span></h1>
-      <p class="lede">Cairn puts Stellar assets into one basket that you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.</p>
-      <a class="try" href="https://cairnfinance.xyz/testnet/"><span>Live on Stellar testnet.</span><b>Open the Testnet app</b></a>
+      <h1><span>Multiple assets.</span> <span>One share. Your keys.</span></h1>
+      <p class="lede">Cairn puts the Stellar assets you choose into one basket that you hold as a single share, from your own wallet. No manager moves the assets, no price decides your shares, and anyone can check what backs every share.</p>
+      <a class="try" href="#waitlist"><span>Coming soon on Stellar testnet.</span><b>Join the waitlist</b></a>
     </div>
     <div class="wrap">
       <figure class="frame">
@@ -349,8 +366,8 @@
 
   <section class="wrap split" aria-labelledby="what-title">
     <div>
-      <h2 id="what-title">A basket with a recipe, not a manager.</h2>
-      <p>Whoever creates a basket sets how much of each asset is in one share, such as 10 XLM and 5 USDC. The recipe never changes. Adding means putting in exactly that recipe, and redeeming gives the assets back.</p>
+      <h2 id="what-title">A basket you build, not a manager.</h2>
+      <p>Anyone can create a basket from two to five approved assets and set their weights. The first deposit sets the starting reserves. Every later deposit adds each asset in proportion to those reserves, and redeeming gives you back your share of every asset.</p>
       <a class="text-link" href="#how">See how it works</a>
     </div>
     <div class="split-art">
@@ -382,8 +399,8 @@
       <div class="feat-grid">
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
-          <h3>Fixed recipe</h3>
-          <p>The amount of each asset in a share is set once, when the basket is created. No one can change it.</p>
+          <h3>Your assets, your weights</h3>
+          <p>Choose two to five assets and their weights when you create a basket. No one can change a basket's settings afterwards.</p>
         </article>
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="18" rx="8" ry="3"/><ellipse cx="12" cy="11.5" rx="5.5" ry="2.5"/><ellipse cx="12" cy="6" rx="3.5" ry="2"/></svg></span>
@@ -393,17 +410,17 @@
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
           <h3>Redeem anytime</h3>
-          <p>Turn in your shares and the contract returns the assets behind them to your wallet.</p>
+          <p>Turn in your shares and the vault returns your part of every asset, in kind, to your wallet.</p>
         </article>
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg></span>
           <h3>Your own wallet</h3>
-          <p>Connect a Stellar wallet you already use. Cairn creates no keys, stores no keys and never signs for you.</p>
+          <p>Approve every step with a passkey on your phone or with the Varial wallet. No server holds a key, and Cairn never signs for you.</p>
         </article>
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 7.7-8 9-4.6-1.3-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
           <h3>Proof of backing</h3>
-          <p>Every basket has a public page that reads its reserves and shares straight from the contract.</p>
+          <p>Every vault proves its own backing on-chain, and each basket has a public page that shows it from a link.</p>
         </article>
         <article class="feat">
           <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg></span>
@@ -419,21 +436,21 @@
       <div class="sec-head">
         <span class="tag">Why Cairn</span>
         <h2 id="why-title">Nobody in the middle.</h2>
-        <p>A Cairn basket runs on the recipe its creator set and on the signatures of the people who hold it.</p>
+        <p>A Cairn basket runs on the weights its creator set and on the signatures of the people who hold it.</p>
       </div>
       <div class="rows">
         <div class="row">
           <div>
-            <h3>No manager and no admin key.</h3>
-            <p>No one at Cairn can change a recipe, move a basket's assets or stop a redemption. Shares are made and redeemed for the assets themselves, so no price feed decides what you receive.</p>
+            <h3>No manager and no price feed.</h3>
+            <p>No manager or strategy ever moves a basket's assets. Shares are minted only from in-kind deposits and redeemed in kind, so no price feed or admin-set price decides how many shares you receive. Cairn's administrator only approves which assets new baskets may use. It cannot change a vault, move your assets or stop a redemption.</p>
           </div>
           <figure class="pic pic-sky">
             <svg class="ridge" viewBox="0 0 500 400" preserveAspectRatio="none" aria-hidden="true">
               <path d="M0 300 L80 262 L150 280 L230 238 L300 262 L380 230 L450 256 L500 242 V400 H0Z" fill="#5068AE" opacity=".55"/>
               <path d="M0 336 L60 318 L118 326 L176 300 L226 286 L250 274 L276 284 L330 296 L392 288 L452 306 L500 300 V400 H0Z" fill="#232A54"/>
             </svg>
-            <div class="pic-cairn" data-cairn="60,40"></div>
-            <figcaption>Two assets, one share</figcaption>
+            <div class="pic-cairn" data-cairn="45,35,20"></div>
+            <figcaption>Several assets, one share</figcaption>
           </figure>
         </div>
         <div class="row flip">
@@ -445,20 +462,21 @@
           </figure>
           <div>
             <h3>Your assets stay under your keys.</h3>
-            <p>You approve each step in your own wallet after reading a plain summary of what moves. If the Cairn app is ever offline, the contracts can still be called without it.</p>
+            <p>You approve each step with your passkey or in Varial after reading a plain summary of what moves. If you lose access, you recover through your wallet or your device, because Cairn has no key that can recover, freeze or move your assets.</p>
           </div>
         </div>
         <div class="row" id="live">
           <div>
             <h3>Where we are.</h3>
-            <p>The basket contracts and the app are live on Stellar testnet, with test assets such as XLM and testnet USDC. Mainnet comes only after an independent audit.</p>
-            <div class="btns"><a class="btn btn-ink" href="https://cairnfinance.xyz/testnet/">Open the Testnet app</a></div>
+            <p>Cairn's multi-asset contracts run on Stellar testnet with test assets such as XLM and testnet USDC. The Testnet pilot opens to people on the waitlist first. Mainnet comes only after an independent audit.</p>
+            <div class="btns"><a class="btn btn-ink" href="#waitlist">Join the waitlist</a></div>
           </div>
           <figure class="pic pic-sky pic-status">
             <div class="board">
               <div class="b-row"><span>Product design and prototype</span><em class="on">Done</em></div>
-              <div class="b-row"><span>Basket contracts and app on testnet</span><em class="on">Live</em></div>
-              <div class="b-row"><span>Waitlist and testnet beta</span><em>Planned</em></div>
+              <div class="b-row"><span>Multi-asset contracts on testnet</span><em class="on">Live</em></div>
+              <div class="b-row"><span>Waitlist</span><em class="on">Open</em></div>
+              <div class="b-row"><span>Testnet pilot app</span><em>Coming soon</em></div>
               <div class="b-row"><span>Mainnet</span><em>After audit</em></div>
             </div>
             <figcaption>November 2026</figcaption>
@@ -473,7 +491,7 @@
       <div class="sec-head">
         <span class="tag">Build your cairn</span>
         <h2 id="baskets-title">What's in your cairn, and why?</h2>
-        <p>A cairn is a stack of stones that many hands build. Each asset in a basket is a stone, so every basket draws its own stack, ready to share with a link anyone can open.</p>
+        <p>A cairn is a stack of stones that many hands build. Each asset in a basket is a stone sized by its weight, so every basket draws its own stack, ready to share with a link anyone can open.</p>
       </div>
     </div>
     <div class="rail" tabindex="0" aria-label="Example baskets, scrolls sideways">
@@ -481,26 +499,26 @@
         <div class="bk-cairn" data-cairn="60,40"></div>
         <h3>Everyday</h3>
         <p class="bk-desc">Digital dollars and lumens, side by side.</p>
-        <ul class="mix"><li><span>Stellar lumens</span><b>10 XLM</b></li><li><span>Digital dollars</span><b>5 USDC</b></li></ul>
-        <p class="bk-meta">In every share</p>
+        <ul class="mix"><li><span>Stellar lumens</span><b>60% XLM</b></li><li><span>Digital dollars</span><b>40% USDC</b></li></ul>
+        <p class="bk-meta">Target weights</p>
       </article>
       <article class="bk bk-mist">
         <div class="bk-cairn" data-cairn="20,80"></div>
         <h3>Mostly Dollars</h3>
         <p class="bk-desc">Mainly USDC, with a few lumens.</p>
-        <ul class="mix"><li><span>Digital dollars</span><b>10 USDC</b></li><li><span>Stellar lumens</span><b>2 XLM</b></li></ul>
-        <p class="bk-meta">In every share</p>
+        <ul class="mix"><li><span>Digital dollars</span><b>80% USDC</b></li><li><span>Stellar lumens</span><b>20% XLM</b></li></ul>
+        <p class="bk-meta">Target weights</p>
       </article>
       <article class="bk bk-navy">
         <div class="bk-cairn" data-cairn="72,28"></div>
         <h3>Mostly Lumens</h3>
         <p class="bk-desc">Mainly XLM, with some USDC kept alongside.</p>
-        <ul class="mix"><li><span>Stellar lumens</span><b>40 XLM</b></li><li><span>Digital dollars</span><b>2 USDC</b></li></ul>
-        <p class="bk-meta">In every share</p>
+        <ul class="mix"><li><span>Stellar lumens</span><b>72% XLM</b></li><li><span>Digital dollars</span><b>28% USDC</b></li></ul>
+        <p class="bk-meta">Target weights</p>
       </article>
     </div>
     <div class="wrap rail-foot">
-      <p class="note">Example recipes only, not recommendations. The first version supports two assets: XLM and testnet USDC.</p>
+      <p class="note">Example baskets only, not recommendations. A basket holds two to five approved assets; the Testnet pilot uses XLM and testnet USDC, labelled as test assets with no value.</p>
       <div class="rail-btns">
         <button type="button" data-dir="-1" aria-label="Previous baskets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button type="button" data-dir="1" aria-label="Next baskets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
@@ -512,7 +530,7 @@
     <div class="wrap band-in">
       <div>
         <h2 id="proof-title">See exactly what's&nbsp;inside.</h2>
-        <p>Each basket's public page shows its recipe, its reserves and the shares issued, and checks that every share is backed. It opens from a link, with no wallet and no sign-up.</p>
+        <p>Each basket's public page shows its assets, weights, vault and share-token addresses, and what backs one share, read from the vault's own backing function. It opens from a link, with no wallet and no sign-up.</p>
         <a class="btn btn-light" href="#how">See how it works</a>
       </div>
       <div class="phone live" data-screen="proof"></div>
@@ -529,20 +547,20 @@
       <div class="tabs" role="tablist" aria-label="Steps">
         <button type="button" role="tab" id="tab-1" aria-controls="panel-1" aria-selected="true">Connect</button>
         <button type="button" role="tab" id="tab-2" aria-controls="panel-2" aria-selected="false" tabindex="-1">Create</button>
-        <button type="button" role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1">Add</button>
+        <button type="button" role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1">Deposit</button>
         <button type="button" role="tab" id="tab-4" aria-controls="panel-4" aria-selected="false" tabindex="-1">Redeem</button>
       </div>
       <div class="panel" role="tabpanel" id="panel-1" aria-labelledby="tab-1">
         <div class="stage"><div class="phone" data-screen="connect"></div></div>
-        <p>Connect a Stellar wallet you already use. Your keys never leave it.</p>
+        <p>Continue with a passkey on your phone, or connect the Varial wallet. Your keys never leave your device or wallet.</p>
       </div>
       <div class="panel" role="tabpanel" id="panel-2" aria-labelledby="tab-2" hidden>
         <div class="stage"><div class="phone" data-screen="create"></div></div>
-        <p>Name your basket and set how much of each asset is in one share. Or open a basket someone shared with you.</p>
+        <p>Name your basket, pick two to five assets and set their weights. Or open a basket someone shared with you.</p>
       </div>
       <div class="panel" role="tabpanel" id="panel-3" aria-labelledby="tab-3" hidden>
         <div class="stage"><div class="phone" data-screen="add"></div></div>
-        <p>Choose how many shares you want. You put in exactly the recipe and receive the shares.</p>
+        <p>Add every asset in proportion to the basket's reserves and receive shares pro rata. The first deposit sets the starting reserves.</p>
       </div>
       <div class="panel" role="tabpanel" id="panel-4" aria-labelledby="tab-4" hidden>
         <div class="stage"><div class="phone" data-screen="redeem"></div></div>
@@ -561,7 +579,7 @@
       <div class="learn">
         <details open><summary>What is a stablecoin?</summary><p>A token made to keep the value of a currency, such as the US dollar. Its issuer holds reserves to back it, so it is only as good as its issuer and those reserves.</p></details>
         <details><summary>What does self-custody mean?</summary><p>You hold the keys to your assets instead of a company. No one can move them without you. It also means no company can restore them if you lose your keys, so keep your recovery details safe.</p></details>
-        <details><summary>Why do people split what they hold?</summary><p>Different assets behave differently, so splitting means no single one decides everything. It doesn't remove risk, and the value of what you hold can still fall.</p></details>
+        <details><summary>What are network fees?</summary><p>Every Stellar transaction pays a small fee in XLM to the network, not to Cairn. Fees are tiny, but your wallet needs some XLM to cover them. On testnet, fees use test XLM that has no value.</p></details>
         <details><summary>What am I signing in my wallet?</summary><p>A transaction: a list of what will move, from where and to where. Read it before you approve it. If you don't understand it, don't sign it.</p></details>
         <details><summary>How do I read a blockchain explorer?</summary><p>An explorer is a public window onto the network. Paste in an address or a transaction and you can see balances and what moved, without trusting anyone's word for it.</p></details>
         <details><summary>How do I spot a scam?</summary><p>Be careful of anyone who asks for your recovery phrase, promises a return, or hurries you. No honest project needs your recovery phrase, and that includes Cairn.</p></details>
@@ -574,7 +592,7 @@
     <div class="wrap">
       <h2 class="who-title" id="who-title">Who Cairn is for.</h2>
       <div class="who">
-        <p class="who-intro">Cairn starts with people who already hold more than one asset, and with the people who help others understand them.</p>
+        <p class="who-intro">Cairn starts with people who already hold more than one asset, with people new to wallets, and with the people who help others understand them.</p>
         <div class="who-grid">
           <article class="who-card">
             <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="18" rx="8" ry="3"/><ellipse cx="12" cy="11.5" rx="5.5" ry="2.5"/><ellipse cx="12" cy="6" rx="3.5" ry="2"/></svg></span>
@@ -596,21 +614,31 @@
             <h3>Stellar builders</h3>
             <p>Read and use open basket contracts in your own wallet or app.</p>
           </article>
+          <article class="who-card wide">
+            <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M6.5 10.5V15c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.5"/></svg></span>
+            <h3>People new to wallets</h3>
+            <p>Start on testnet with a passkey and plain-English steps, and learn what a wallet signs before any real money is involved.</p>
+          </article>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="wrap cta" aria-labelledby="cta-title">
+  <section class="wrap cta" id="waitlist" aria-labelledby="cta-title">
     <div class="cta-card">
       <div class="cta-top">
         <h2 id="cta-title">Build it one stone at a&nbsp;time.</h2>
         <div>
-          <p>Cairn is live on Stellar testnet. Build a basket with test assets, or see how a basket works first.</p>
-          <div class="btns">
-            <a class="btn btn-light" href="https://cairnfinance.xyz/testnet/">Open the Testnet app</a>
-            <a class="btn btn-line" href="#how">See how it works</a>
-          </div>
+          <p>Cairn is coming soon. Join the waitlist to hear when the Testnet pilot opens.</p>
+          <form class="waitlist" data-waitlist data-page="landing" novalidate>
+            <label class="field">Email address<input type="email" name="email" required autocomplete="email" maxlength="254" inputmode="email" placeholder="you@example.com"></label>
+            <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+            <label class="check"><input type="checkbox" name="sprint" required> Contact me about Cairn's Testnet pilot during the current 30-day sprint.</label>
+            <label class="check"><input type="checkbox" name="beta"> Optional: also invite me to later betas. Without this, my email is deleted after the sprint review.</label>
+            <button type="submit" class="btn btn-light">Join the waitlist</button>
+            <p class="wl-msg" role="status" hidden></p>
+            <p class="wl-fine">We ask only for your email and never link it to a wallet, address or holding. Emails kept for later betas are deleted within six months. <button type="button" data-waitlist-remove>Remove my email</button></p>
+          </form>
         </div>
       </div>
       <div class="cta-phones" aria-hidden="true">
@@ -633,7 +661,7 @@
       </div>
       <nav class="foot-col" aria-label="Product">
         <h3>Product</h3>
-        <a href="https://cairnfinance.xyz/testnet/">Testnet app</a>
+        <a href="#waitlist">Join the waitlist</a>
         <a href="#features">Features</a>
         <a href="#baskets">Baskets</a>
         <a href="#how">How it works</a>
@@ -648,7 +676,7 @@
     </div>
     <div class="legal">
       <p>© 2026 Cairn. Built on Stellar.</p>
-      <p>Cairn is in development. Its app runs on Stellar testnet with test assets that have no value. Nothing on this site is financial advice or an offer of any asset. App screens are design previews with example amounts.</p>
+      <p>Cairn is in development and coming soon. Its contracts run on Stellar testnet with test assets that have no value. Cairn does not recommend assets, manage funds or promise returns. Nothing on this site is financial advice or an offer of any asset. App screens are design previews with example amounts.</p>
     </div>
   </div>
 </footer>
@@ -692,21 +720,21 @@ function cairn(ws) {
 }
 console.assert((cairn([50, 30, 20]).match(/<ellipse/g) || []).length === 7, 'one shadow plus two ellipses per stone');
 
-// App screens, drawn in HTML so they stay sharp and say the same thing as the page. One recipe throughout: 10 XLM + 5 USDC.
+// App screens, drawn in HTML so they stay sharp and say the same thing as the page. One example basket throughout.
 const row = (k, v) => `<div class="a-row"><span>${k}</span><b>${v}</b></div>`;
 const list = (name, sub, ws) => `<div class="a-li"><i>${cairn(ws)}</i><span><b>${name}</b><small>${sub}</small></span></div>`;
 const field = (k, v) => `<div class="a-f"><small>${k}</small><b>${v}</b></div>`;
 const head = (t, s) => `<h4>${t}</h4><p>${s}</p>`;
 const cta = (...b) => `<div class="a-cta">${b.map((t, i) => `<span class="${i ? 'alt' : ''}">${t}</span>`).join('')}</div>`;
 const SCREENS = {
-  baskets: ['List of baskets with a button to create one', head('Baskets', 'Open one, or build your own.') + list('Everyday', '10 XLM + 5 USDC', [60, 40]) + list('Mostly Dollars', '2 XLM + 10 USDC', [20, 80]) + list('Mostly Lumens', '40 XLM + 2 USDC', [72, 28]) + cta('Create a basket')],
-  basket: ['The Everyday basket: recipe, reserves and shares issued, all backed', `<div class="a-pic">${cairn([60, 40])}</div>` + head('Everyday', '1 share = 10 XLM + 5 USDC') + '<div class="a-ok">✓ Every share is backed</div>' + row('XLM held', '1,240') + row('USDC held', '620') + row('Shares issued', '124') + cta('Add', 'Redeem')],
-  create: ['Form to create a basket with 10 XLM and 5 USDC in one share', head('New basket', 'Set what goes into one share.') + field('Name', 'Everyday') + field('XLM per share', '10') + field('USDC per share', '5') + '<div class="a-note">The recipe can’t be changed after you create it.</div>' + cta('Create basket')],
-  connect: ['Choose a Stellar wallet to connect', `<div class="a-pic">${cairn([60, 40])}</div>` + head('Connect your wallet', 'Your keys stay in your wallet.') + row('Freighter', '›') + row('xBull', '›') + row('Albedo', '›') + '<div class="a-note">Cairn never asks for a recovery phrase.</div>'],
-  add: ['Adding 3 shares: you put in 30 XLM and 15 USDC', head('Add to Everyday', 'Choose how many shares.') + '<div class="a-big">3<small>shares</small></div>' + row('You put in', '30 XLM') + row('', '15 USDC') + row('You receive', '3 shares') + cta('Sign in wallet')],
+  baskets: ['List of baskets with a button to create one', head('Explore', 'Open one, or build your own.') + list('Everyday', 'XLM 60% · USDC 40%', [60, 40]) + list('Mostly Dollars', 'XLM 20% · USDC 80%', [20, 80]) + list('Mostly Lumens', 'XLM 72% · USDC 28%', [72, 28]) + cta('Start building')],
+  basket: ['The Everyday basket: weights, reserves and shares, fully backed', `<div class="a-pic">${cairn([60, 40])}</div>` + head('Everyday', 'XLM 60% · USDC 40%') + '<div class="a-ok">✓ Fully backed</div>' + row('XLM in vault', '1,240') + row('USDC in vault', '620') + row('Shares', '124') + cta('Deposit', 'Redeem')],
+  create: ['Form to create a basket of XLM at 60% and USDC at 40%', head('Build', 'Pick 2 to 5 assets and their weights.') + field('Name', 'Everyday') + field('Testnet XLM', '60%') + field('Testnet USDC', '40%') + '<div class="a-note">Assets and weights can’t be changed after you create the basket.</div>' + cta('Create basket')],
+  connect: ['Continue with a passkey or connect Varial', `<div class="a-pic">${cairn([60, 40])}</div>` + head('Connect', 'Your keys stay on your device.') + row('Passkey (Face ID)', '›') + row('Varial mobile', '›') + row('Varial extension', '›') + '<div class="a-note">Cairn never asks for a recovery phrase.</div>'],
+  add: ['Depositing 30 XLM and 15 USDC in proportion to the reserves for 3 shares', head('Deposit', 'In proportion to the reserves.') + '<div class="a-big">3<small>shares</small></div>' + row('You put in', '30 XLM') + row('', '15 USDC') + row('You receive', '3 shares') + cta('Approve with passkey')],
   shares: ['Your shares: 3 shares with 30 XLM and 15 USDC behind them', head('Your shares', 'Everyday') + `<div class="a-pic">${cairn([60, 40])}</div><div class="a-big">3<small>shares</small></div>` + row('XLM behind them', '30') + row('USDC behind them', '15') + cta('Redeem')],
-  redeem: ['Redeeming 1 share for 10 XLM and 5 USDC', head('Redeem', 'Get back what’s behind your shares.') + '<div class="a-big">1<small>share</small></div>' + row('You return', '1 share') + row('You receive', '10 XLM') + row('', '5 USDC') + cta('Sign in wallet')],
-  proof: ['Public page of the Everyday basket showing that every share is backed', '<div class="a-url">Public basket page</div>' + `<div class="a-pic">${cairn([60, 40])}</div>` + head('Everyday', '1 share = 10 XLM + 5 USDC') + '<div class="a-ok">✓ Every share is backed</div>' + row('124 shares need', '1,240 XLM') + row('', '620 USDC') + row('Vault holds', '1,240 XLM') + row('', '620 USDC') + cta('View on explorer')],
+  redeem: ['Redeeming 1 share for 10 XLM and 5 USDC', head('Redeem', 'Get back what’s behind your shares.') + '<div class="a-big">1<small>share</small></div>' + row('You return', '1 share') + row('You receive', '10 XLM') + row('', '5 USDC') + cta('Approve with passkey')],
+  proof: ['Public page of the Everyday basket showing that every share is backed', '<div class="a-url">cairnfinance.xyz/basket/0</div>' + `<div class="a-pic">${cairn([60, 40])}</div>` + head('Everyday', 'XLM 60% · USDC 40%') + '<div class="a-ok">✓ Fully backed</div>' + row('Behind one share', '10 XLM') + row('', '5 USDC') + row('Recorded reserve', '1,240 XLM') + row('Vault balance', '1,240 XLM') + cta('View on Stellar Expert')],
 };
 $$('[data-screen]').forEach(el => {
   const [label, html] = SCREENS[el.dataset.screen];

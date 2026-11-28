@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Account, Address, Asset, Contract, Keypair, Operation, StrKey, TransactionBuilder, rpc, xdr } from '@stellar/stellar-sdk';
 import {
-  PASSPHRASE, authorizeSmartAction, balancedDeposit, basketPage, displayUnits, displayUsd, formatUnits, minimumOpeningDeposit,
-  positionValue, read, requireXlmDepositBudget, signedTransaction, toBaseUnits, transactionHash, validateCreation, walletBalances,
+  PASSPHRASE, authorizeSmartAction, basketPage, displayUnits, formatUnits, openingShares, proportionalDeposit,
+  read, requireXlmDepositBudget, signedTransaction, toBaseUnits, transactionHash, validateCreation, walletBalances,
 } from './chain.js';
+import { backingState, publicBasketUrl, weightText } from './basket-view.js';
 import { testnetDeployment } from './deployment.js';
 
 test('token amounts keep all seven decimal places', () => {
@@ -16,18 +17,18 @@ test('token amounts keep all seven decimal places', () => {
   }
 });
 
-test('basket creation requires two distinct supported contracts and positive complementary weights', () => {
-  const { XLM, USDC, EURC, PYUSD } = testnetDeployment.assets;
-  const params = { name: 'Test basket', symbol: 'TEST', first: USDC.contract, second: EURC.contract, weightBps: 6000 };
+test('basket creation takes two to five distinct approved assets with positive weights totalling 100%', () => {
+  const { XLM, USDC } = testnetDeployment.assets;
+  const params = { name: 'Test basket', symbol: 'TEST', assets: [XLM.contract, USDC.contract], weights: [6000, 4000] };
   assert.equal(XLM.contract, Asset.native().contractId(PASSPHRASE));
+  assert.deepEqual(Object.keys(testnetDeployment.assets), ['XLM', 'USDC']);
   assert.doesNotThrow(() => validateCreation(params));
-  assert.doesNotThrow(() => validateCreation({ ...params, second: PYUSD.contract }));
-  assert.doesNotThrow(() => validateCreation({ ...params, first: XLM.contract }));
-  assert.doesNotThrow(() => validateCreation({ ...params, second: XLM.contract }));
-  assert.throws(() => validateCreation({ ...params, first: 'USDC' }));
-  assert.throws(() => validateCreation({ ...params, second: null }));
-  assert.throws(() => validateCreation({ ...params, second: USDC.contract }), /two different assets/);
-  assert.throws(() => validateCreation({ ...params, weightBps: 10000 }));
+  assert.throws(() => validateCreation({ ...params, assets: [XLM.contract] }), /2 to 5/);
+  assert.throws(() => validateCreation({ ...params, assets: [XLM.contract, 'USDC'] }), /approved/);
+  assert.throws(() => validateCreation({ ...params, assets: [USDC.contract, USDC.contract] }), /different assets/);
+  assert.throws(() => validateCreation({ ...params, weights: [10000, 0] }), /positive weight/);
+  assert.throws(() => validateCreation({ ...params, weights: [5000, 4999] }), /totalling 100%/);
+  assert.throws(() => validateCreation({ ...params, weights: [10000] }), /positive weight/);
   assert.throws(() => validateCreation({ ...params, name: '🙂'.repeat(17) }));
 });
 
@@ -61,68 +62,76 @@ test('wallet balances keep XLM and distinguish absent trustlines from zero balan
   ]);
 });
 
-test('the minimum opening deposit uses the exact ratio and issues at least one share base unit', () => {
-  const usdc = { price: 10_000_000n, decimals: 7, weight_bps: 6000 };
-  const eurc = { price: 10_963_000n, decimals: 7, weight_bps: 4000 };
-  assert.deepEqual(minimumOpeningDeposit({ asset_a: usdc, asset_b: eurc }), { a: '0.0032889', b: '0.002' });
-  const xlm = { price: 1_299_770n, decimals: 7, weight_bps: 5000 };
-  assert.deepEqual(minimumOpeningDeposit({ asset_a: xlm, asset_b: { ...usdc, weight_bps: 5000 } }), {
-    a: '0.1', b: '0.0129977',
-  });
-  const lowValue = { price: 1n, decimals: 7, weight_bps: 5000 };
-  assert.deepEqual(minimumOpeningDeposit({ asset_a: lowValue, asset_b: lowValue }), { a: '0.5', b: '0.5' });
+test('the first deposit mints one share per whole unit of the first asset', () => {
+  assert.equal(openingShares({ decimals: [7, 7] }, ['10', '5']), 100_000_000n);
+  assert.equal(openingShares({ decimals: [6, 7] }, ['2.5', '1']), 25_000_000n);
+  assert.equal(openingShares({ decimals: [18, 7] }, ['0.00000000001', '1']), 0n);
 });
 
-test('deposits follow the opening ratio, then the vault reserves', () => {
-  const usdc = { price: 10_000_000n, decimals: 7, weight_bps: 5000 };
-  const eurc = { price: 10_963_000n, decimals: 7, weight_bps: 5000 };
-  const empty = { config: { asset_a: usdc, asset_b: eurc }, reserves: { a: 0n, b: 0n }, supply: 0n,
-    assets: [{ symbol: 'USDC' }, { symbol: 'EURC' }] };
-  assert.deepEqual(balancedDeposit(empty, 'a', '1'), { a: '0.9998256', b: '0.912' });
-  assert.deepEqual(balancedDeposit(empty, 'b', '0.912'), { a: '0.9998256', b: '0.912' });
-  assert.deepEqual(balancedDeposit(empty, 'a', minimumOpeningDeposit(empty.config).a), minimumOpeningDeposit(empty.config));
-  assert.throws(() => balancedDeposit(empty, 'a', '0.001'), /at least 0\.0010963 USDC and 0\.001 EURC/);
-
-  const funded = { ...empty, reserves: { a: 230_634n, b: 29_977n }, supply: 59_954n };
-  const fromA = balancedDeposit(funded, 'a', '10');
-  assert.deepEqual(fromA, { a: '10', b: '1.2997649' });
-  const fromB = balancedDeposit(funded, 'b', '200');
-  assert.equal(fromB.b, '200');
-  assert.equal(balancedDeposit(funded, 'b', fromA.b).b, fromA.b);
-  for (const { a, b } of [fromA, fromB]) {
-    const delta = toBaseUnits(a) * 29_977n - toBaseUnits(b) * 230_634n;
-    assert.ok(delta > -230_634n && delta < 230_634n);
+test('later deposits follow the reserves, rounded up to the share each leg buys', () => {
+  const basket = { config: { decimals: [7, 7, 6] }, reserves: [600_000_000n, 200_000_000n, 3_000_000n], supply: 600_000_000n };
+  const fromFirst = proportionalDeposit(basket, 0, '30');
+  assert.equal(fromFirst.shares, 300_000_000n);
+  assert.deepEqual(fromFirst.amounts, ['30', '10', '1.5']);
+  const fromThird = proportionalDeposit(basket, 2, '0.000001');
+  assert.equal(fromThird.shares, 200n);
+  assert.deepEqual(fromThird.amounts, ['0.00002', '0.0000067', '0.000001']);
+  // Every leg stays within the vault's proportion rule: no more than the cost of one more share unit.
+  for (const { shares, amounts } of [fromFirst, fromThird]) {
+    amounts.forEach((amount, index) => {
+      const units = toBaseUnits(amount, basket.config.decimals[index]);
+      const reserve = basket.reserves[index];
+      assert.ok(units * basket.supply >= shares * reserve);
+      assert.ok(units <= ((shares + 1n) * reserve + basket.supply - 1n) / basket.supply);
+    });
   }
-  assert.throws(() => balancedDeposit(funded, 'a', '0.0000001'), /too small/);
+  assert.throws(() => proportionalDeposit({ ...basket, supply: 0n }, 0, '1'), /first deposit sets/);
+  assert.throws(() => proportionalDeposit({ ...basket, supply: 1n }, 0, '0.0000001'), /too small/);
 });
 
-test('display amounts are grouped and rounded down, and USD values keep cents', () => {
+test('display amounts are grouped and rounded down, and weights print as percentages', () => {
   assert.equal(displayUnits(1_056_613_095n), '105.66');
   assert.equal(displayUnits(98_989_040_385n), '9,898.9');
   assert.equal(displayUnits(59_954n), '0.0059954');
   assert.equal(displayUnits(null), '—');
-  assert.equal(displayUsd(10_000_000n), '$1.00');
-  assert.equal(displayUsd(123_456_789n), '$12.34');
-  assert.equal(displayUsd(59_954n), '< $0.01');
-  assert.equal(displayUsd(0n), '$0.00');
-  assert.equal(positionValue(59_954n, { share_price: 20_000_000n }), 119_908n);
-  assert.equal(positionValue(null, { share_price: 1n }), null);
+  assert.equal(weightText(5000), '50%');
+  assert.equal(weightText(3334), '33.34%');
+  assert.equal(weightText(1250), '12.5%');
+});
+
+test('backing states distinguish backed, empty, unavailable and unreconciled vaults', () => {
+  const assets = [{ symbol: 'XLM' }, { symbol: 'USDC' }];
+  const row = (balance, reserve) => ({ balance, reserve, reconciled: balance >= reserve });
+  assert.equal(backingState(null, assets).state, 'unavailable');
+  assert.equal(backingState({ total_shares: 0n, assets: [row(0n, 0n), row(0n, 0n)] }, assets).state, 'empty');
+  assert.equal(backingState({ total_shares: 5n, assets: [row(10n, 10n), row(6n, 5n)] }, assets).state, 'backed');
+  const short = backingState({ total_shares: 5n, assets: [row(10n, 10n), row(4n, 5n)] }, assets);
+  assert.equal(short.state, 'mismatch');
+  assert.match(short.text, /less USDC/);
+});
+
+test('public basket links are stable and shared links carry tracking tags', () => {
+  assert.equal(publicBasketUrl(7, 'https://cairnfinance.xyz'), 'https://cairnfinance.xyz/basket/7');
+  const shared = new URL(publicBasketUrl(7, 'https://cairnfinance.xyz', true));
+  assert.equal(shared.pathname, '/basket/7');
+  assert.equal(shared.searchParams.get('utm_source'), 'basket-share');
+  assert.equal(shared.searchParams.get('utm_campaign'), 'build-your-cairn');
 });
 
 test('asset contract failures name the asset instead of reusing Cairn error codes', async t => {
-  const { EURC } = testnetDeployment.assets;
+  const { USDC } = testnetDeployment.assets;
   const failure = code => ({
     error: 'HostError: Error(Contract, #' + code + ')',
     events: [
       { event: { contractId: { value: StrKey.decodeContract(testnetDeployment.factory) }, body: { v0: { topics: [xdr.ScVal.scvSymbol('fn_call')] } } } },
-      { event: { contractId: { value: StrKey.decodeContract(EURC.contract) }, body: { v0: { topics: [xdr.ScVal.scvSymbol('error')] } } } },
+      { event: { contractId: { value: StrKey.decodeContract(USDC.contract) }, body: { v0: { topics: [xdr.ScVal.scvSymbol('error')] } } } },
     ],
   });
   let code = 13;
   t.mock.method(rpc.Server.prototype, 'simulateTransaction', async () => failure(code));
-  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /Add a EURC trustline/);
+  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /Add a USDC trustline/);
   code = 10;
-  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /does not hold enough EURC/);
+  await assert.rejects(read(testnetDeployment.factory, 'basket_count'), /does not hold enough USDC/);
 });
 
 test('XLM deposits account for sponsored reserves, selling liabilities, and the assembled fee', () => {
@@ -143,7 +152,7 @@ test('XLM deposits account for sponsored reserves, selling liabilities, and the 
     reserve, 10_000_000n, '100'), /Lower the XLM deposit/);
 });
 
-test('amounts respect each token’s precision and registry pages start after early fixtures', () => {
+test('amounts respect each token’s precision and registry pages start at the first public basket', () => {
   assert.equal(toBaseUnits('0.125', 3), 125n);
   assert.equal(formatUnits(-125n, 3), '-0.125');
   assert.equal(toBaseUnits('3', 0), 3n);

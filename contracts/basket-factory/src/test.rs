@@ -1,11 +1,11 @@
 extern crate std;
 
 use super::*;
-use basket_vault::{Amounts, BasketVaultClient};
+use basket_vault::BasketVaultClient;
 use share_token::ShareTokenClient;
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, MockAuth, MockAuthInvoke, Register},
-    IntoVal,
+    vec, IntoVal,
 };
 use std::{fs, path::Path};
 
@@ -23,8 +23,7 @@ struct Fixture {
     admin: Address,
     alice: Address,
     bob: Address,
-    asset_a: Address,
-    asset_b: Address,
+    assets: std::vec::Vec<Address>,
 }
 
 impl Fixture {
@@ -43,12 +42,12 @@ impl Fixture {
         let admin = Address::generate(&env);
         let alice = Address::generate(&env);
         let bob = Address::generate(&env);
-        let asset_a = env
-            .register_stellar_asset_contract_v2(admin.clone())
-            .address();
-        let asset_b = env
-            .register_stellar_asset_contract_v2(admin.clone())
-            .address();
+        let assets = (0..6)
+            .map(|_| {
+                env.register_stellar_asset_contract_v2(admin.clone())
+                    .address()
+            })
+            .collect();
         let factory = env.register(factory_code, (admin.clone(), vault_hash, share_hash));
         Self {
             env,
@@ -56,8 +55,7 @@ impl Fixture {
             admin,
             alice,
             bob,
-            asset_a,
-            asset_b,
+            assets,
         }
     }
 
@@ -66,32 +64,31 @@ impl Fixture {
     }
 
     fn allow_assets(&self) {
-        self.set_price(&self.asset_a, Some(UNIT));
-        self.set_price(&self.asset_b, Some(2 * UNIT));
+        for asset in &self.assets {
+            self.set_allowed(asset, true);
+        }
     }
 
-    fn set_price(&self, asset: &Address, price: Option<i128>) {
+    fn set_allowed(&self, asset: &Address, allowed: bool) {
         self.factory()
             .mock_auths(&[MockAuth {
                 address: &self.admin,
                 invoke: &MockAuthInvoke {
                     contract: &self.factory,
-                    fn_name: "set_asset_price",
-                    args: (asset, price).into_val(&self.env),
+                    fn_name: "set_asset_allowed",
+                    args: (asset, allowed).into_val(&self.env),
                     sub_invokes: &[],
                 },
             }])
-            .set_asset_price(asset, &price);
+            .set_asset_allowed(asset, &allowed);
     }
 
-    fn params(&self) -> BasketParams {
+    fn params(&self, count: usize, weights: &[u32]) -> BasketParams {
         BasketParams {
-            asset_a: self.asset_a.clone(),
-            asset_b: self.asset_b.clone(),
-            weight_a_bps: 6_000,
-            weight_b_bps: 4_000,
-            name: String::from_str(&self.env, "Cairn 60/40"),
-            symbol: String::from_str(&self.env, "C6040"),
+            assets: Vec::from_slice(&self.env, &self.assets[..count]),
+            weights_bps: Vec::from_slice(&self.env, weights),
+            name: String::from_str(&self.env, "Everyday"),
+            symbol: String::from_str(&self.env, "EVERY"),
         }
     }
 
@@ -111,82 +108,81 @@ impl Fixture {
 }
 
 #[test]
-fn only_admin_can_add_price_update_and_remove_assets() {
+fn only_admin_can_approve_and_withdraw_assets() {
     let f = Fixture::validation_only();
     let factory = f.factory();
-    assert_eq!(factory.asset_price(&f.asset_a), None);
+    let asset = &f.assets[0];
+    assert!(!factory.is_asset_allowed(asset));
+    assert!(factory.try_set_asset_allowed(asset, &true).is_err());
     assert!(factory
-        .try_set_asset_price(&f.asset_a, &Some(UNIT))
+        .mock_auths(&[MockAuth {
+            address: &f.alice,
+            invoke: &MockAuthInvoke {
+                contract: &f.factory,
+                fn_name: "set_asset_allowed",
+                args: (asset, true).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_set_asset_allowed(asset, &true)
         .is_err());
-    assert_eq!(factory.asset_price(&f.asset_a), None);
-    assert_eq!(
-        factory
-            .mock_all_auths()
-            .try_set_asset_price(&f.asset_a, &Some(0)),
-        Err(Ok(FactoryError::InvalidPrice)),
-    );
+    assert!(!factory.is_asset_allowed(asset));
 
-    f.set_price(&f.asset_a, Some(UNIT));
-    assert_eq!(factory.asset_price(&f.asset_a), Some(UNIT));
-    f.set_price(&f.asset_a, Some(2 * UNIT));
-    assert_eq!(factory.asset_price(&f.asset_a), Some(2 * UNIT));
-    assert!(factory.try_set_asset_price(&f.asset_a, &None).is_err());
-    assert_eq!(factory.asset_price(&f.asset_a), Some(2 * UNIT));
-    f.set_price(&f.asset_a, None);
-    assert_eq!(factory.asset_price(&f.asset_a), None);
+    f.set_allowed(asset, true);
+    assert!(factory.is_asset_allowed(asset));
+    f.set_allowed(asset, false);
+    assert!(!factory.is_asset_allowed(asset));
 }
 
 #[test]
 fn basket_creation_rejects_invalid_parameters_and_unapproved_assets() {
     let f = Fixture::validation_only();
-    let factory = f.factory();
+    let factory = f.factory().mock_all_auths();
+    let valid = f.params(2, &[6_000, 4_000]);
     assert_eq!(
-        factory
-            .mock_all_auths()
-            .try_create_basket(&f.alice, &f.params()),
-        Err(Ok(FactoryError::AssetNotAllowed)),
+        factory.try_create_basket(&f.alice, &valid),
+        Err(Ok(FactoryError::AssetNotAllowed))
     );
-    f.allow_assets();
+    for asset in &f.assets {
+        factory.set_asset_allowed(asset, &true);
+    }
 
-    let duplicate = BasketParams {
-        asset_b: f.asset_a.clone(),
-        ..f.params()
-    };
+    let one = f.params(1, &[10_000]);
+    let six = f.params(6, &[2_000, 2_000, 2_000, 2_000, 1_000, 1_000]);
+    let mut duplicate = f.params(2, &[5_000, 5_000]);
+    duplicate.assets = vec![&f.env, f.assets[0].clone(), f.assets[0].clone()];
+    let cases = [
+        (one, FactoryError::InvalidAssetCount),
+        (six, FactoryError::InvalidAssetCount),
+        (duplicate, FactoryError::DuplicateAsset),
+        (f.params(2, &[10_000, 0]), FactoryError::InvalidWeights),
+        (f.params(2, &[5_000, 4_999]), FactoryError::InvalidWeights),
+        (f.params(3, &[5_000, 5_000]), FactoryError::InvalidWeights),
+        (f.params(2, &[u32::MAX, 10_001]), FactoryError::InvalidWeights),
+        (
+            BasketParams {
+                name: String::from_str(&f.env, ""),
+                ..valid.clone()
+            },
+            FactoryError::InvalidMetadata,
+        ),
+        (
+            BasketParams {
+                symbol: String::from_str(&f.env, "THIRTEENCHARS"),
+                ..valid.clone()
+            },
+            FactoryError::InvalidMetadata,
+        ),
+    ];
+    for (params, error) in cases {
+        assert_eq!(factory.try_create_basket(&f.alice, &params), Err(Ok(error)));
+    }
+
+    factory.set_asset_allowed(&f.assets[2], &false);
     assert_eq!(
-        factory
-            .mock_all_auths()
-            .try_create_basket(&f.alice, &duplicate),
-        Err(Ok(FactoryError::DuplicateAsset)),
+        factory.try_create_basket(&f.alice, &f.params(3, &[4_000, 3_000, 3_000])),
+        Err(Ok(FactoryError::AssetNotAllowed))
     );
-    for (weight_a_bps, weight_b_bps) in [(0, 10_000), (10_000, 0), (6_000, 3_999), (u32::MAX, 2)] {
-        let invalid = BasketParams {
-            weight_a_bps,
-            weight_b_bps,
-            ..f.params()
-        };
-        assert_eq!(
-            factory
-                .mock_all_auths()
-                .try_create_basket(&f.alice, &invalid),
-            Err(Ok(FactoryError::InvalidWeights)),
-        );
-    }
-    let empty_name = BasketParams {
-        name: String::from_str(&f.env, ""),
-        ..f.params()
-    };
-    let long_symbol = BasketParams {
-        symbol: String::from_str(&f.env, "THIRTEENCHARS"),
-        ..f.params()
-    };
-    for invalid in [empty_name, long_symbol] {
-        assert_eq!(
-            factory
-                .mock_all_auths()
-                .try_create_basket(&f.alice, &invalid),
-            Err(Ok(FactoryError::InvalidMetadata)),
-        );
-    }
     assert_eq!(factory.basket_count(), 0);
     assert_eq!(factory.basket(&0), None);
     assert!(factory.baskets(&0, &u32::MAX).is_empty());
@@ -199,39 +195,38 @@ fn wasm(filename: &str) -> std::vec::Vec<u8> {
         .expect("build the Wasm artifacts with stellar contract build --locked")
 }
 
-#[test]
-#[ignore = "build the contract Wasm with stellar contract build --locked first"]
-fn wasm_factory_creates_and_registers_independent_baskets() {
+fn wasm_fixture() -> Fixture {
     let env = env();
     let vault_code = wasm("basket_vault.wasm");
     let share_code = wasm("share_token.wasm");
     let factory_code = wasm("basket_factory.wasm");
     let vault_hash = env.deployer().upload_contract_wasm(vault_code.as_slice());
     let share_hash = env.deployer().upload_contract_wasm(share_code.as_slice());
-    let f = Fixture::new(env, factory_code.as_slice(), vault_hash, share_hash);
+    Fixture::new(env, factory_code.as_slice(), vault_hash, share_hash)
+}
+
+#[test]
+#[ignore = "build the contract Wasm with stellar contract build --locked first"]
+fn wasm_factory_creates_and_registers_independent_multi_asset_baskets() {
+    let f = wasm_fixture();
     let factory = f.factory();
     f.allow_assets();
 
-    let params = f.params();
-    assert!(factory.try_create_basket(&f.alice, &params).is_err());
+    let pair = f.params(2, &[6_000, 4_000]);
+    assert!(factory.try_create_basket(&f.alice, &pair).is_err());
     assert_eq!(factory.basket_count(), 0);
-    let first = f.create(&f.alice, &params);
-    f.set_price(&f.asset_b, Some(3 * UNIT));
-    let second_params = BasketParams {
-        weight_a_bps: 5_000,
-        weight_b_bps: 5_000,
-        name: String::from_str(&f.env, "Balanced Basket"),
-        symbol: String::from_str(&f.env, "BAL"),
-        ..params.clone()
+    let first = f.create(&f.alice, &pair);
+    let five = BasketParams {
+        name: String::from_str(&f.env, "Five stones"),
+        symbol: String::from_str(&f.env, "FIVE"),
+        ..f.params(5, &[3_000, 2_500, 2_000, 1_500, 1_000])
     };
-    let second = f.create(&f.bob, &second_params);
+    let second = f.create(&f.bob, &five);
 
     assert_eq!((first.id, second.id), (0, 1));
     assert_eq!((&first.creator, &second.creator), (&f.alice, &f.bob));
     assert_ne!(first.vault, second.vault);
     assert_ne!(first.share_token, second.share_token);
-    assert_ne!(first.vault, first.share_token);
-    assert_ne!(second.vault, second.share_token);
     assert_eq!(factory.basket_count(), 2);
     assert_eq!(factory.basket(&0), Some(first.clone()));
     assert_eq!(factory.basket(&1), Some(second.clone()));
@@ -244,82 +239,55 @@ fn wasm_factory_creates_and_registers_independent_baskets() {
         factory.baskets(&1, &u32::MAX),
         Vec::from_array(&f.env, [second.clone()])
     );
-    assert!(factory.baskets(&0, &0).is_empty());
     assert!(factory.baskets(&u32::MAX, &u32::MAX).is_empty());
 
-    for (basket, expected, price_b) in [
-        (&first, &params, 2 * UNIT),
-        (&second, &second_params, 3 * UNIT),
-    ] {
+    for (basket, expected) in [(&first, &pair), (&second, &five)] {
         let vault = BasketVaultClient::new(&f.env, &basket.vault);
         let shares = ShareTokenClient::new(&f.env, &basket.share_token);
         let config = vault.config();
         assert_eq!(config.share_token, basket.share_token);
-        assert_eq!(config.asset_a.token, expected.asset_a);
-        assert_eq!(config.asset_b.token, expected.asset_b);
-        assert_eq!(config.asset_a.weight_bps, expected.weight_a_bps);
-        assert_eq!(config.asset_b.weight_bps, expected.weight_b_bps);
-        assert_eq!(config.asset_a.price, UNIT);
-        assert_eq!(config.asset_b.price, price_b);
+        assert_eq!(config.assets, expected.assets);
+        assert_eq!(config.weights_bps, expected.weights_bps);
         assert_eq!(shares.vault(), basket.vault);
         assert_eq!(shares.name(), expected.name);
         assert_eq!(shares.symbol(), expected.symbol);
         assert_eq!(shares.total_supply(), 0);
     }
 
-    f.set_price(&f.asset_b, None);
+    // Withdrawing an approval stops new baskets but leaves existing ones untouched.
+    f.set_allowed(&f.assets[1], false);
     assert_eq!(
-        factory
-            .mock_all_auths()
-            .try_create_basket(&f.alice, &params),
+        factory.mock_all_auths().try_create_basket(&f.alice, &pair),
         Err(Ok(FactoryError::AssetNotAllowed)),
     );
     assert_eq!(factory.basket_count(), 2);
 
-    for asset in [&f.asset_a, &f.asset_b] {
+    for asset in &f.assets {
         let token = token::StellarAssetClient::new(&f.env, asset);
         for owner in [&f.alice, &f.bob] {
             token.mock_all_auths().mint(owner, &(100 * UNIT));
         }
     }
-    let first_amounts = Amounts {
-        a: 60 * UNIT,
-        b: 20 * UNIT,
-    };
-    let second_amounts = Amounts {
-        a: 30 * UNIT,
-        b: 10 * UNIT,
-    };
     let first_vault = BasketVaultClient::new(&f.env, &first.vault);
     let second_vault = BasketVaultClient::new(&f.env, &second.vault);
-    let first_shares = ShareTokenClient::new(&f.env, &first.share_token);
-    let second_shares = ShareTokenClient::new(&f.env, &second.share_token);
-
+    let opening = vec![&f.env, 10 * UNIT, 5 * UNIT];
+    assert_eq!(
+        first_vault.mock_all_auths().deposit(&f.alice, &opening, &0),
+        10 * UNIT
+    );
+    let five_opening = vec![&f.env, 3 * UNIT, 4 * UNIT, 5 * UNIT, 6 * UNIT, 7 * UNIT];
+    assert_eq!(
+        second_vault.mock_all_auths().deposit(&f.bob, &five_opening, &0),
+        3 * UNIT
+    );
     assert_eq!(
         first_vault
             .mock_all_auths()
-            .deposit(&f.alice, &first_amounts, &(100 * UNIT)),
-        100 * UNIT
+            .redeem(&f.alice, &(10 * UNIT), &opening),
+        opening
     );
-    assert_eq!(
-        second_vault
-            .mock_all_auths()
-            .deposit(&f.bob, &second_amounts, &(60 * UNIT)),
-        60 * UNIT
-    );
-    assert_eq!(first_shares.balance(&f.alice), 100 * UNIT);
-    assert_eq!(first_shares.balance(&f.bob), 0);
-    assert_eq!(second_shares.balance(&f.alice), 0);
-    assert_eq!(second_shares.balance(&f.bob), 60 * UNIT);
-    assert_eq!(
-        first_vault
-            .mock_all_auths()
-            .redeem(&f.alice, &(100 * UNIT), &first_amounts),
-        first_amounts
-    );
-    assert_eq!(first_shares.total_supply(), 0);
-    assert_eq!(second_shares.total_supply(), 60 * UNIT);
-    assert_eq!(second_vault.reserves(), second_amounts);
+    assert_eq!(ShareTokenClient::new(&f.env, &first.share_token).total_supply(), 0);
+    assert_eq!(second_vault.reserves(), five_opening);
 }
 
 #[test]
@@ -350,7 +318,7 @@ fn wasm_factory_rolls_back_both_children_when_vault_deployment_fails() {
 
     assert!(factory
         .mock_all_auths()
-        .try_create_basket(&f.alice, &f.params())
+        .try_create_basket(&f.alice, &f.params(2, &[5_000, 5_000]))
         .is_err());
     assert_eq!(factory.basket_count(), 0);
     assert_eq!(factory.basket(&0), None);

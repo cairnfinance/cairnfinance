@@ -1,0 +1,10 @@
+{
+  "network": "Stellar Testnet",
+  "source": "Built from the multi-asset, price-free contracts on top of commit 9dc2581. The Wasm hashes below identify the exact code.",
+  "deployed_at": "2026-11-28T16:12:57Z",
+  "admin": "GBXWC72SK3MAZUE2M2PLYG2ZJU4UIIQJ2HPNI72IYC7LYBWU73E7TWNF",
+  "factory": "CAQ3QRZL5K423OFSTCPPZPLBAHOTJSLSDXI2TOJXQBGUKTH4DLJDNF7W",
+  "vault_wasm_hash": "5f807aa8b8effe6b8385e308bd50b6ff0905f45cf56ccf74ee4080cf46abf75e",
+  "share_token_wasm_hash": "e06d8ec87bb8b5bf9263f752b2d480f3916b7482d79a20142779aad823a300de",
+  "approved_assets": { "XLM": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", "USDC": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" }
+}

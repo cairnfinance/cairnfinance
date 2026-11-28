@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090B">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://soroban-testnet.stellar.org; base-uri 'none'; form-action 'none'">
+  <title>Cairn basket | Stellar Testnet</title>
+  <meta name="description" content="See what backs every share of this Cairn basket, read directly from its vault on Stellar Testnet. No wallet needed.">
+  <meta property="og:title" content="See exactly what’s inside this Cairn basket">
+  <meta property="og:description" content="Assets, weights and on-chain proof of backing, read from the vault on Stellar Testnet. No wallet needed.">
+  <meta property="og:image" content="https://cairnfinance.xyz/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/basket.css">
+  <script type="module" src="/basket.js"></script>
+  <script type="module" src="/waitlist.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+  <svg class="sr" aria-hidden="true"><defs>
+    <radialGradient id="stone-shadow"><stop stop-color="#3A3427"/><stop offset="1" stop-color="#07080A" stop-opacity="0"/></radialGradient>
+    <linearGradient id="stone-gloss" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient>
+  </defs></svg>
+  <header class="top">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="24" height="24"> Cairn</a>
+    <span class="badge">Stellar Testnet</span>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div id="art" class="art"></div>
+      <p class="eyebrow" id="basket-number">Public basket</p>
+      <h1 id="title">Loading basket…</h1>
+      <p id="subtitle" class="sub"></p>
+    </section>
+
+    <p id="page-status" class="status" role="status">Reading the basket from Stellar Testnet…</p>
+    <button id="retry-load" class="link center-btn" type="button" hidden>Try again</button>
+
+    <div id="content" hidden>
+      <section class="card" aria-labelledby="backing-title">
+        <div class="card-head"><h2 id="backing-title">Proof of backing</h2><span id="backing-badge" class="pill"></span></div>
+        <p id="backing-text" class="fine"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Asset</th><th scope="col">Target weight</th><th scope="col">Behind one share</th><th scope="col">Recorded reserve</th><th scope="col">Vault balance</th><th scope="col">Reconciles</th></tr></thead>
+            <tbody id="assets"></tbody>
+          </table>
+        </div>
+        <p class="fine" id="read-at"></p>
+        <button id="retry" class="link" type="button">Read again</button>
+      </section>
+
+      <section class="card" aria-labelledby="contracts-title">
+        <h2 id="contracts-title">Contracts</h2>
+        <dl class="facts" id="facts"></dl>
+        <p class="fine">Every value above comes from the vault’s own <code>backing()</code> function, so you do not have to trust Cairn or any off-chain script. Check it yourself on Stellar Expert.</p>
+      </section>
+
+      <section class="card" aria-labelledby="how-title">
+        <h2 id="how-title">How a Cairn share works</h2>
+        <ul class="points">
+          <li>A share is a SEP-41 token that claims a proportional part of the vault’s reserves.</li>
+          <li>Deposits and redemptions are in kind and pro rata. No price feed or admin-set price affects how many shares are issued.</li>
+          <li>Holders redeem to their own wallet at any time. No manager or strategy ever moves the assets.</li>
+        </ul>
+        <a id="open-app" class="btn" href="/testnet/">Open this basket in the Cairn Testnet app</a>
+      </section>
+    </div>
+
+    <section class="card join" id="waitlist" aria-labelledby="join-title">
+      <h2 id="join-title">Build your own cairn</h2>
+      <p class="fine">Cairn is coming soon. Join the waitlist to hear about the Testnet pilot.</p>
+      <form class="waitlist" data-waitlist data-page="basket" novalidate>
+        <label class="field">Email address<input type="email" name="email" required autocomplete="email" maxlength="254" inputmode="email"></label>
+        <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" name="sprint" required> Contact me about Cairn’s Testnet pilot during the current 30-day sprint.</label>
+        <label class="check"><input type="checkbox" name="beta"> Optional: also invite me to later betas. Without this, my email is deleted after the sprint review.</label>
+        <button type="submit" class="btn gold">Join the waitlist</button>
+        <p class="wl-msg" role="status" hidden></p>
+        <p class="fine">We ask only for your email, and never link it to a wallet, address or holding. <button type="button" class="link" data-waitlist-remove>Remove my email</button></p>
+      </form>
+    </section>
+
+    <footer class="foot">
+      <p>Cairn runs on Stellar Testnet with test assets that have no value. Nothing here is financial advice, a recommendation to hold any asset or a promise of returns. Mainnet comes only after an independent audit.</p>
+      <p>Public pages and explorers show the creator’s Testnet address, the basket’s composition and its transaction history. Cairn cannot delete on-chain records.</p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -15,6 +15,8 @@ const ISSUED_ASSETS = Object.entries(issuedAssets).map(([symbol, { issuer }]) =>
 }));
 const ASSETS = new Set(ASSET_CATALOG.map(([, { contract }]) => contract));
 const MAX_AMOUNT = (1n << 127n) - 1n;
+export const MIN_ASSETS = 2;
+export const MAX_ASSETS = 5;
 const TRANSACTION_LIFETIME = 180;
 const server = new rpc.Server(RPC_URL, { timeout: 15000 });
 const metadata = new Map();
@@ -54,67 +56,34 @@ export function displayUnits(value, decimals = 7, places = 2) {
   return (whole.startsWith('-') ? '-' : '') + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (kept ? '.' + kept : '');
 }
 
-// Formats a seven-decimal USD accounting amount.
-export function displayUsd(value) {
-  if (value == null) return '—';
-  const amount = BigInt(value);
-  if (amount > 0n && amount < 100_000n) return '< $0.01';
-  const [whole, fraction = ''] = displayUnits(amount, 7, 2).split('.');
-  return '$' + whole + '.' + fraction.padEnd(2, '0');
+export const SHARE_UNIT = 10_000_000n;
+
+function ceilDiv(value, divisor) {
+  return (value + divisor - 1n) / divisor;
 }
 
-export function positionValue(shares, nav) {
-  return shares == null || !nav ? null : BigInt(shares) * BigInt(nav.share_price) / 10_000_000n;
+// Shares the first deposit mints: one share for each whole unit of the basket's first asset.
+export function openingShares(config, amounts) {
+  const decimals = config.decimals[0];
+  return toBaseUnits(amounts[0], decimals) * SHARE_UNIT / scaleFor(decimals);
 }
 
-function openingSteps({ asset_a: a, asset_b: b }) {
-  const scaleA = scaleFor(a.decimals);
-  const scaleB = scaleFor(b.decimals);
-  const valueA = BigInt(a.price) * scaleB;
-  const valueB = BigInt(b.price) * scaleA;
-  const weightedA = valueA * BigInt(b.weight_bps);
-  const weightedB = valueB * BigInt(a.weight_bps);
-  let divisor = weightedA;
-  let remainder = weightedB;
-  while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
-
-  // The vault requires an exact initial ratio and at least one share base unit.
-  const stepA = weightedB / divisor;
-  const stepB = weightedA / divisor;
-  const pairValue = stepA * valueA + stepB * valueB;
-  return { stepA, stepB, pairs: (scaleA * scaleB - 1n) / pairValue + 1n };
+// Returns the in-kind deposit for `value` of the asset at `lead` that matches the vault's reserves.
+// Each amount is rounded up to the share it buys, so the vault accepts the deposit as proportional.
+export function proportionalDeposit({ config, reserves, supply }, lead, value) {
+  const decimals = config.decimals;
+  const total = BigInt(supply);
+  if (total <= 0n) throw new Error('This basket is empty. The first deposit sets its starting reserves.');
+  const held = reserves.map(BigInt);
+  if (held.some(reserve => reserve <= 0n)) throw new Error('This basket has no reserves to match.');
+  const shares = toBaseUnits(value, decimals[lead]) * total / held[lead];
+  if (shares <= 0n) throw new Error('This amount is too small to buy part of a share.');
+  return { shares, amounts: held.map((reserve, index) => formatUnits(ceilDiv(shares * reserve, total), decimals[index])) };
 }
 
-export function minimumOpeningDeposit(config) {
-  const { stepA, stepB, pairs } = openingSteps(config);
-  return { a: formatUnits(stepA * pairs, config.asset_a.decimals), b: formatUnits(stepB * pairs, config.asset_b.decimals) };
-}
-
-// Returns the deposit closest to `value` of the `lead` asset that the vault accepts.
-export function balancedDeposit({ config, reserves, supply, assets = [] }, lead, value) {
-  const decimals = { a: config.asset_a.decimals, b: config.asset_b.decimals };
-  const amount = toBaseUnits(value, decimals[lead]);
-  let a;
-  let b;
-  if (BigInt(supply) > 0n) {
-    const reserveA = BigInt(reserves.a);
-    const reserveB = BigInt(reserves.b);
-    if (reserveA <= 0n || reserveB <= 0n) throw new Error('This basket has no reserves to match.');
-    // Rounding the first asset up keeps the second at or just above the amount typed.
-    a = lead === 'a' ? amount : (amount * reserveA + reserveB - 1n) / reserveB;
-    b = a * reserveB / reserveA;
-  } else {
-    const { stepA, stepB, pairs: minimum } = openingSteps(config);
-    const pairs = lead === 'a' ? amount / stepA : amount / stepB;
-    if (pairs < minimum) {
-      const least = minimumOpeningDeposit(config);
-      const [symbolA = '', symbolB = ''] = assets.map(asset => ' ' + asset.symbol);
-      throw new Error('The first deposit needs at least ' + least.a + symbolA + ' and ' + least.b + symbolB + '.');
-    }
-    [a, b] = [pairs * stepA, pairs * stepB];
-  }
-  if (a <= 0n || b <= 0n) throw new Error('This amount is too small for the basket’s ratio.');
-  return { a: formatUnits(a, decimals.a), b: formatUnits(b, decimals.b) };
+// Base units of each asset behind one whole share, as the vault reports it.
+export function perShare(backing, index) {
+  return backing ? BigInt(backing.backing_per_share[index]) : null;
 }
 
 function parseMinimum(value, allowZero = false) {
@@ -142,8 +111,8 @@ function map(fields) {
   })));
 }
 
-function amountMap(a, b) {
-  return map({ a: number(a, 'i128'), b: number(b, 'i128') });
+function list(values, type) {
+  return xdr.ScVal.scvVec(values.map(value => number(value, type)));
 }
 
 function u32(value) {
@@ -161,18 +130,19 @@ function transaction(source, contract, method, parameters) {
 }
 
 const vaultErrors = {
-  5: 'Enter positive amounts for the deposit or redemption.',
-  6: 'These amounts do not match the basket’s required asset ratio.',
-  7: 'This deposit is too small to issue a share.',
-  8: 'Your wallet does not hold enough shares.',
-  9: 'This redemption is too small to return either asset.',
-  10: 'The quote changed. Review the amounts again.',
+  4: 'Enter a positive amount of every asset.',
+  5: 'These amounts are out of proportion to the basket’s reserves. Cairn refills them to match.',
+  6: 'This deposit is too small to issue part of a share.',
+  7: 'Your wallet does not hold enough shares.',
+  8: 'This redemption is too small to return any asset.',
+  9: 'The basket changed since your quote. Review the amounts again.',
 };
 const factoryErrors = {
-  1: 'Choose two different assets.',
-  2: 'The two weights must be positive and total 100%.',
+  1: 'Choose different assets. Each asset can appear once.',
+  2: 'Give every asset a positive weight, totalling 100%.',
   3: 'Check the basket name and share symbol.',
-  4: 'One of the test assets is no longer approved for new baskets.',
+  4: 'One of the assets is no longer approved for new baskets.',
+  7: 'Choose two to five assets.',
 };
 
 const assetErrors = {
@@ -240,18 +210,23 @@ export async function getBasket(id) {
   return basket;
 }
 
+// Reads the vault's own proof of backing. Returns null when Testnet cannot serve the read.
+export function basketBacking(basket) {
+  return read(basket.vault, 'backing').catch(() => null);
+}
+
 export async function basketDetails(basket, owner) {
-  const [name, symbol, config, reserves, supply, shares, nav] = await Promise.all([
+  const [name, symbol, config, reserves, supply, shares, backing] = await Promise.all([
     read(basket.share_token, 'name'),
     read(basket.share_token, 'symbol'),
     read(basket.vault, 'config'),
     read(basket.vault, 'reserves'),
     read(basket.share_token, 'total_supply'),
     owner ? read(basket.share_token, 'balance', [address(owner)]) : null,
-    read(basket.vault, 'nav').catch(() => null),
+    basketBacking(basket),
   ]);
-  const assets = await Promise.all([assetMetadata(config.asset_a.token), assetMetadata(config.asset_b.token)]);
-  return { ...basket, name, symbol, config, assets, reserves, supply, shares, nav };
+  const assets = await Promise.all(config.assets.map(assetMetadata));
+  return { ...basket, name, symbol, config, assets, reserves, supply, shares, backing };
 }
 
 const summaries = new Map();
@@ -261,8 +236,8 @@ export function basketSummary(basket) {
   if (!summaries.has(basket.vault)) {
     const request = Promise.all([read(basket.share_token, 'name'), read(basket.vault, 'config')])
       .then(async ([name, config]) => {
-        const assets = await Promise.all([assetMetadata(config.asset_a.token), assetMetadata(config.asset_b.token)]);
-        return { name, weights: [config.asset_a.weight_bps, config.asset_b.weight_bps], symbols: assets.map(asset => asset.symbol) };
+        const assets = await Promise.all(config.assets.map(assetMetadata));
+        return { name, weights: config.weights_bps, symbols: assets.map(asset => asset.symbol) };
       })
       .catch(error => {
         summaries.delete(basket.vault);
@@ -292,8 +267,8 @@ function assetMetadata(id) {
 
 export async function approvedAssets() {
   const assets = await Promise.all(ASSET_CATALOG.map(async ([symbol, { contract }]) => {
-    const price = await read(FACTORY, 'asset_price', [address(contract)]);
-    return price == null ? null : { id: contract, symbol };
+    const allowed = await read(FACTORY, 'is_asset_allowed', [address(contract)]);
+    return allowed ? { id: contract, symbol } : null;
   }));
   return assets.filter(Boolean);
 }
@@ -338,18 +313,22 @@ function createParams(action) {
   const symbol = typeof action.symbol === 'string' ? action.symbol.trim().toUpperCase() : '';
   if (!name || new TextEncoder().encode(name).length > 64) throw new Error('Use a basket name of 1–64 bytes.');
   if (!/^[A-Z0-9]{1,12}$/.test(symbol)) throw new Error('Use 1–12 letters or digits for the share symbol.');
-  if (!ASSETS.has(action.first) || !ASSETS.has(action.second)) throw new Error('Choose two approved Testnet assets.');
-  if (action.first === action.second) throw new Error('Choose two different assets.');
-  if (!Number.isInteger(action.weightBps) || action.weightBps < 1 || action.weightBps > 9999) {
-    throw new Error('Enter a first-asset weight between 0.01% and 99.99%.');
+  const { assets, weights } = action;
+  if (!Array.isArray(assets) || assets.length < MIN_ASSETS || assets.length > MAX_ASSETS) {
+    throw new Error('Choose ' + MIN_ASSETS + ' to ' + MAX_ASSETS + ' approved Testnet assets.');
+  }
+  if (!assets.every(asset => ASSETS.has(asset))) throw new Error('Choose approved Testnet assets.');
+  if (new Set(assets).size !== assets.length) throw new Error('Choose different assets. Each asset can appear once.');
+  if (!Array.isArray(weights) || weights.length !== assets.length ||
+      !weights.every(weight => Number.isInteger(weight) && weight > 0) ||
+      weights.reduce((sum, weight) => sum + weight, 0) !== 10_000) {
+    throw new Error('Give every asset a positive weight, totalling 100%.');
   }
   return map({
     name: nativeToScVal(name, { type: 'string' }),
     symbol: nativeToScVal(symbol, { type: 'string' }),
-    asset_a: address(action.first),
-    asset_b: address(action.second),
-    weight_a_bps: u32(action.weightBps),
-    weight_b_bps: u32(10_000 - action.weightBps),
+    assets: xdr.ScVal.scvVec(assets.map(address)),
+    weights_bps: xdr.ScVal.scvVec(weights.map(u32)),
   });
 }
 
@@ -361,22 +340,21 @@ export async function quoteAction(action) {
   const { vault } = await getBasket(action.basketId);
   if (action.type === 'deposit') {
     const config = await read(vault, 'config');
-    const { a, b } = depositAmounts(action, config);
-    const shares = await read(vault, 'preview_deposit', [amountMap(a, b)]);
+    const shares = await read(vault, 'preview_deposit', [list(depositAmounts(action, config), 'i128')]);
     return { minShares: shares.toString() };
   }
   if (action.type === 'redeem') {
     const amounts = await read(vault, 'preview_redeem', [number(toBaseUnits(action.shares), 'i128')]);
-    return { minA: amounts.a.toString(), minB: amounts.b.toString() };
+    return { minAmounts: amounts.map(String) };
   }
   throw new Error('Choose deposit or redeem.');
 }
 
 function depositAmounts(action, config) {
-  return {
-    a: toBaseUnits(action.a, config.asset_a.decimals),
-    b: toBaseUnits(action.b, config.asset_b.decimals),
-  };
+  if (!Array.isArray(action.amounts) || action.amounts.length !== config.assets.length) {
+    throw new Error('Enter an amount for every asset in the basket.');
+  }
+  return action.amounts.map((amount, index) => toBaseUnits(amount, config.decimals[index]));
 }
 
 export function requireXlmDepositBudget(account, baseReserve, amount, fee) {
@@ -408,17 +386,18 @@ export async function prepareAction(action, owner, feePayer = owner) {
       ({ vault: contract } = await getBasket(action.basketId));
       method = 'deposit';
       const config = await read(contract, 'config');
-      const { a, b } = depositAmounts(action, config);
-      if (config.asset_a.token === XLM.contract) xlmAmount = a;
-      if (config.asset_b.token === XLM.contract) xlmAmount = b;
-      parameters = [signer, amountMap(a, b), number(parseMinimum(action.minShares), 'i128')];
+      const amounts = depositAmounts(action, config);
+      const xlm = config.assets.indexOf(XLM.contract);
+      if (xlm >= 0) xlmAmount = amounts[xlm];
+      parameters = [signer, list(amounts, 'i128'), number(parseMinimum(action.minShares), 'i128')];
       break;
     }
     case 'redeem':
       ({ vault: contract } = await getBasket(action.basketId));
       method = 'redeem';
+      if (!Array.isArray(action.minAmounts)) throw new Error('Refresh the quote before confirming.');
       parameters = [signer, number(toBaseUnits(action.shares), 'i128'),
-        amountMap(parseMinimum(action.minA, true), parseMinimum(action.minB, true))];
+        list(action.minAmounts.map(value => parseMinimum(value, true)), 'i128')];
       break;
     default:
       throw new Error('Unknown Cairn transaction.');
@@ -534,4 +513,8 @@ export async function waitForTransaction(hash, expiresAt) {
 
 export function receiptUrl(hash) {
   return testnetDeployment.receiptBase + hash;
+}
+
+export function contractUrl(id) {
+  return testnetDeployment.explorerBase + 'contract/' + id;
 }
