@@ -1,0 +1,10 @@
+# Only app/ and landing/ are needed to build the Vercel site.
+/target/
+/contracts/
+/docs/
+/.stellar/
+/Cargo.toml
+/Cargo.lock
+/app/node_modules/
+/app/release/
+/app/.env*

@@ -4,7 +4,7 @@ The page lives in `landing/` as a single static `index.html` (inline CSS and scr
 
 ## 1. Goals
 - Explain Cairn in under 10 seconds: two Stellar assets in one basket, held as one share, from your own wallet.
-- Send people who are ready to the Testnet app at https://cairn-testnet.vercel.app/.
+- Send people who are ready to the Testnet app at https://cairn-testnet.vercel.app/testnet/.
 - Show the product with app screens drawn in HTML, not screenshots.
 - Be honest about what is live: the contracts and the app on Stellar testnet, with mainnet only after an audit.
 
@@ -55,8 +55,8 @@ Responsive: breakpoints at 960px, 860px and 600px. No horizontal scroll at 390px
 Motion: smooth anchor scrolling, the hero frame tilting upright on scroll, and the scrolling Built with strip. Under `prefers-reduced-motion` the strip stops and wraps, scrolling jumps, and the frame stays still.
 
 ## 5. Deploy
-- Vercel: the repo root `vercel.json` sets `outputDirectory: landing` with no build step. From the repo root, `npx vercel --prod`.
-- Any static host works: upload the contents of `landing/`.
+- With the app: the app build (`app/build.mjs`) copies this page to the site root, so https://cairn-testnet.vercel.app/ serves it and the app sits at `/testnet/`. Links to the app use the full `/testnet/` URL so they also work when the page is hosted on its own.
+- On its own: the repo root `vercel.json` sets `outputDirectory: landing` with no build step. Any static host works: upload the contents of `landing/`.
 
 ## 6. Local preview
 Open `landing/index.html` directly in a browser, or run `npx serve landing` from the repo root.

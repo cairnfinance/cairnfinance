@@ -4,6 +4,9 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "release",
+  "redirects": [
+    { "source": "/testnet", "destination": "/testnet/", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdir, rm } from 'node:fs/promises';
 
 const projectId = process.env.WALLETCONNECT_PROJECT_ID?.trim() ?? '';
 if (projectId && !/^[0-9a-f]{32}$/i.test(projectId)) {
@@ -22,7 +22,9 @@ await Promise.all([
     outdir: 'release',
     chunkNames: 'chunks/[name]-[hash]',
   }),
-  copyFile('testnet/index.html', 'release/index.html'),
+  // The site's landing page sits at the root, and the app at /testnet/.
+  copyFile('../landing/index.html', 'release/index.html'),
+  cp('../landing/img', 'release/img', { recursive: true }),
   copyFile('testnet/index.html', 'release/testnet/index.html'),
   copyFile('testnet/style.css', 'release/testnet.css'),
   copyFile('favicon.svg', 'release/favicon.svg'),

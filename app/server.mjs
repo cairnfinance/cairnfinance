@@ -8,10 +8,12 @@ const origin = 'http://' + authority;
 const release = new URL('./release/', import.meta.url);
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ['/testnet/', ['index.html', 'text/html; charset=utf-8']],
+  ['/testnet/', ['testnet/index.html', 'text/html; charset=utf-8']],
   ['/testnet.css', ['testnet.css', 'text/css; charset=utf-8']],
   ['/testnet.js', ['testnet.js', 'text/javascript; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+  ['/img/sky.webp', ['img/sky.webp', 'image/webp']],
+  ['/img/og.png', ['img/og.png', 'image/png']],
 ]);
 
 function reject(response, code, message) {
@@ -29,6 +31,10 @@ createServer(async (request, response) => {
 
   try {
     const path = new URL(request.url, origin).pathname;
+    if (path === '/testnet') {
+      response.writeHead(308, { Location: '/testnet/', 'Cache-Control': 'no-store' });
+      return response.end();
+    }
     const file = files.get(path) ?? (/^\/chunks\/[\w-]+\.js$/.test(path) ? [path.slice(1), 'text/javascript; charset=utf-8'] : null);
     if (!file) return reject(response, 404, 'Page not found.');
     const [name, type] = file;

@@ -9,7 +9,9 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3001/testnet/. For static hosting, publish the generated `release/` directory. The Vercel configuration uses the same output. The build contains the HTML, styles, icon, and browser bundle.
+Open http://127.0.0.1:3001/testnet/. The build also copies the landing page from `../landing` to the site root, so http://127.0.0.1:3001/ shows it. For static hosting, publish the generated `release/` directory. The build contains the landing page, the app HTML, styles, icon, images, and browser bundle.
+
+On Vercel, the cairn-testnet project uses `app` as its Root Directory and includes source files outside it, so the build can read `../landing`. Deploy from the repository root, not from `app/`. `.vercelignore` at the root keeps the contracts and Rust build output out of the upload.
 
 ## Passkey wallet
 
