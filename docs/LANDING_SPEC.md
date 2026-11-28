@@ -4,7 +4,7 @@ The page lives in `landing/` as a single static `index.html` (inline CSS and scr
 
 ## 1. Goals
 - Explain Cairn in under 10 seconds: two Stellar assets in one basket, held as one share, from your own wallet.
-- Send people who are ready to the Testnet app at https://cairn-testnet.vercel.app/testnet/.
+- Send people who are ready to the Testnet app at https://cairnfinance.xyz/testnet/.
 - Show the product with app screens drawn in HTML, not screenshots.
 - Be honest about what is live: the contracts and the app on Stellar testnet, with mainnet only after an audit.
 
@@ -20,7 +20,7 @@ The page lives in `landing/` as a single static `index.html` (inline CSS and scr
 | # | Section | Content |
 |---|---|---|
 | 1 | Nav | Logo (three stacked stones) + "Cairn"; links: Features, Baskets, How it works, Learn, Where we are (menu button under 860px); CTA "Open Testnet app". The bar turns solid after scrolling. |
-| 2 | Hero | H1 "Two assets. One share. Your keys."; one-paragraph description; pill "Live on Stellar testnet." with "Open the Testnet app"; three phone previews in a glass frame that stands up as you scroll |
+| 2 | Hero | H1 "Build your own fund. *Invest in a tap.*" (the project tagline, in Instrument Serif with the second line in italic); one-paragraph description; pill "Live on Stellar testnet." with "Open the Testnet app"; three phone previews in a glass frame that stands up as you scroll |
 | 3 | What | "A basket with a recipe, not a manager." + "See how it works" |
 | 4 | Built with | Scrolling strip: Stellar, Soroban, USDC, Stellar Wallets Kit, OpenZeppelin, SEP-41 |
 | 5 | Features | 6 cards: fixed recipe, one share, redeem anytime, your own wallet, proof of backing, open to build on |
@@ -43,8 +43,8 @@ Status board in Where we are: product design and prototype (Done), basket contra
 | Text | Ink `#232A54`, secondary `#4E557A`, muted `#6E7497` |
 | Lines | `rgba(35, 42, 84, .12)` |
 | Dark surfaces | Ink bands and cards; app screens `#07080A` with the app's gold `#E2C47D` and green `#5FD49A` |
-| Headings | Manrope 600–800, tight letter spacing |
-| Body | Inter 400/500/600 |
+| Hero headline | Instrument Serif 400, second line italic |
+| Headings and body | DM Sans 400–800 |
 | Buttons | Pills: white on sky or ink, ink on paper, outlined on ink cards |
 | Layout | Max width 1200px; side gutter clamp(16px, 4vw, 40px) |
 
@@ -55,7 +55,7 @@ Responsive: breakpoints at 960px, 860px and 600px. No horizontal scroll at 390px
 Motion: smooth anchor scrolling, the hero frame tilting upright on scroll, and the scrolling Built with strip. Under `prefers-reduced-motion` the strip stops and wraps, scrolling jumps, and the frame stays still.
 
 ## 5. Deploy
-- With the app: the app build (`app/build.mjs`) copies this page to the site root, so https://cairn-testnet.vercel.app/ serves it and the app sits at `/testnet/`. Links to the app use the full `/testnet/` URL so they also work when the page is hosted on its own.
+- With the app: the app build (`app/build.mjs`) copies this page to the site root, so https://cairnfinance.xyz/ serves it and the app sits at https://cairnfinance.xyz/testnet/. cairn-testnet.vercel.app serves the same deployment. Links to the app use the full cairnfinance.xyz URL so they also work when the page is hosted on its own.
 - On its own: the repo root `vercel.json` sets `outputDirectory: landing` with no build step. Any static host works: upload the contents of `landing/`.
 
 ## 6. Local preview

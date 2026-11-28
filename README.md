@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Build a basket of two Stellar assets and hold it as a single position.</strong></p>
 <p align="center">
-  <a href="https://cairn-testnet.vercel.app/testnet/"><strong>Open the Testnet app</strong></a>
+  <a href="https://cairnfinance.xyz/testnet/"><strong>Open the Testnet app</strong></a>
   &nbsp;·&nbsp;
   <a href="https://cairnfinance.xyz/">Visit the website</a>
   &nbsp;·&nbsp;
@@ -23,7 +23,7 @@
 
 ## Try it on your phone
 
-1. Open the [Testnet app](https://cairn-testnet.vercel.app/testnet/) and tap **Explore first** to browse baskets. When you are ready to transact, create a passkey wallet or connect an existing Varial Testnet wallet.
+1. Open the [Testnet app](https://cairnfinance.xyz/testnet/) and tap **Explore first** to browse baskets. When you are ready to transact, create a passkey wallet or connect an existing Varial Testnet wallet.
 2. In **Portfolio**, tap **Add money** to find Testnet funding options. Fund your wallet with both assets you intend to deposit.
 3. Open **Build**, choose two assets, set their weights, and approve **Create basket**. XLM and testnet USDC are one pair you can try.
 4. Open the basket, tap **Invest**, and approve a deposit of both assets. An empty vault shows the minimum first deposit that matches the allocation.

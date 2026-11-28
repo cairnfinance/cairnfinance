@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cairn: one share of the Stellar assets you choose</title>
+<title>Cairn: Build your own fund. Invest in a tap.</title>
 <meta name="description" content="Cairn puts Stellar assets into one basket you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.">
 <link rel="canonical" href="https://cairnfinance.xyz/">
-<meta property="og:title" content="Two assets. One share. Your keys.">
+<meta property="og:title" content="Build your own fund. Invest in a tap.">
 <meta property="og:description" content="Cairn puts Stellar assets into one basket you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cairnfinance.xyz/">
@@ -16,15 +16,15 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="img/sky.webp" type="image/webp">
 <style>
   :root {
     --paper: #F4F5FC; --mist: #DFE6FA; --mist-2: #EAEFFC;
     --ink: #232A54; --ink-2: #4E557A; --ink-3: #6E7497;
     --line: rgba(35, 42, 84, .12);
-    --head: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --head: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --body: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --max: 1200px; --gut: clamp(16px, 4vw, 40px);
     --edge: max(var(--gut), calc((100vw - var(--max)) / 2 + var(--gut)));
     color-scheme: light;
@@ -80,7 +80,8 @@
   .sky::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,36,94,.42), rgba(20,36,94,.14) 46%, rgba(20,36,94,0) 70%); }
   .sky::after { content: ""; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(180deg, rgba(244,245,252,0), var(--paper)); }
   .hero-copy { position: relative; text-align: center; color: #fff; }
-  .hero h1 { font-size: clamp(44px, 6.6vw, 88px); line-height: 1.02; font-weight: 700; letter-spacing: -.045em; text-shadow: 0 2px 28px rgba(18,32,90,.22); }
+  .hero h1 { font-family: "Instrument Serif", Georgia, serif; font-size: clamp(54px, 8.4vw, 112px); line-height: .98; font-weight: 400; letter-spacing: -.012em; text-shadow: 0 2px 28px rgba(18,32,90,.22); }
+  .hero h1 span + span { font-style: italic; }
   .hero h1 span { display: block; }
   .lede, .sec-head p { text-wrap: balance; }
   .lede { max-width: 600px; margin: 24px auto 0; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.55; color: rgba(255,255,255,.94); text-shadow: 0 1px 14px rgba(18,32,90,.35); }
@@ -317,7 +318,7 @@
       <a href="#learn">Learn</a>
       <a href="#live">Where we are</a>
     </nav>
-    <a class="btn btn-light" href="https://cairn-testnet.vercel.app/testnet/">Open Testnet app</a>
+    <a class="btn btn-light" href="https://cairnfinance.xyz/testnet/">Open Testnet app</a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -328,9 +329,9 @@
   <section class="hero">
     <div class="sky" aria-hidden="true"></div>
     <div class="wrap hero-copy">
-      <h1><span>Two assets. One share.</span> <span>Your keys.</span></h1>
+      <h1><span>Build your own fund.</span> <span>Invest in a tap.</span></h1>
       <p class="lede">Cairn puts Stellar assets into one basket that you hold as a single share, from your own wallet. No manager, no admin key, and anyone can check what's inside.</p>
-      <a class="try" href="https://cairn-testnet.vercel.app/testnet/"><span>Live on Stellar testnet.</span><b>Open the Testnet app</b></a>
+      <a class="try" href="https://cairnfinance.xyz/testnet/"><span>Live on Stellar testnet.</span><b>Open the Testnet app</b></a>
     </div>
     <div class="wrap">
       <figure class="frame">
@@ -451,7 +452,7 @@
           <div>
             <h3>Where we are.</h3>
             <p>The basket contracts and the app are live on Stellar testnet, with test assets such as XLM and testnet USDC. Mainnet comes only after an independent audit.</p>
-            <div class="btns"><a class="btn btn-ink" href="https://cairn-testnet.vercel.app/testnet/">Open the Testnet app</a></div>
+            <div class="btns"><a class="btn btn-ink" href="https://cairnfinance.xyz/testnet/">Open the Testnet app</a></div>
           </div>
           <figure class="pic pic-sky pic-status">
             <div class="board">
@@ -607,7 +608,7 @@
         <div>
           <p>Cairn is live on Stellar testnet. Build a basket with test assets, or see how a basket works first.</p>
           <div class="btns">
-            <a class="btn btn-light" href="https://cairn-testnet.vercel.app/testnet/">Open the Testnet app</a>
+            <a class="btn btn-light" href="https://cairnfinance.xyz/testnet/">Open the Testnet app</a>
             <a class="btn btn-line" href="#how">See how it works</a>
           </div>
         </div>
@@ -632,7 +633,7 @@
       </div>
       <nav class="foot-col" aria-label="Product">
         <h3>Product</h3>
-        <a href="https://cairn-testnet.vercel.app/testnet/">Testnet app</a>
+        <a href="https://cairnfinance.xyz/testnet/">Testnet app</a>
         <a href="#features">Features</a>
         <a href="#baskets">Baskets</a>
         <a href="#how">How it works</a>
